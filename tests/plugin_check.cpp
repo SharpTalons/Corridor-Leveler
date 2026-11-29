@@ -125,9 +125,11 @@ static void snapshots(const File& dir) {
         std::printf("  wrote %s (%dx%d)\n", f.getFullPathName().toRawUTF8(), img.getWidth(), img.getHeight());
     };
     // the window opens at the size it was left at, and is laid out again (not scaled) at every size
-    // (below 1000 x 630 it switches to the compact layout)
-    const std::pair<int, int> sizes[] = {{1120, 630}, {1000, 630}, {1600, 900}, {860, 600}, {720, 540}};
-    for (auto [w, h] : sizes) {
+    // (below 460 px of height it is compact: no graph, horizontal meters under the dials)
+    struct Shot { int w, h; const char* name; };
+    const Shot shots[] = {{1120, 630, "window-1120.png"}, {1600, 900, "window-1600.png"}, {860, 540, "window-860.png"},
+                          {1120, 330, "window-compact.png"}};
+    for (auto [w, h, name] : shots) {
         proc.editorWidth = w; proc.editorHeight = h;
         std::unique_ptr<AudioProcessorEditor> ed(proc.createEditor());
         static_cast<CorridorEditor*>(ed.get())->refreshNow();
@@ -137,7 +139,7 @@ static void snapshots(const File& dir) {
         if (auto* content = ed->getChildComponent(0))
             CHECK(content->getTransform().isIdentity(), "the window contents are scaled at %dx%d", w, h);
         const Image img = ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
-        if (w == 1120) {  // the update prompt, as a person would see it
+        if (w == 1120 && h == 630) {  // the update prompt, as a person would see it
             SharedResourcePointer<updates::Checker> chk;
             updates::Release r; r.version = "0.2.0"; r.bytes = 5435658; r.page = updates::kReleasesPage; r.asset = "https://example.invalid/x.exe";
             chk->setKnownForTest(r, true);
@@ -146,11 +148,7 @@ static void snapshots(const File& dir) {
             chk->setKnownForTest({}, false);
             MessageManager::getInstance()->runDispatchLoopUntil(100);
         }
-        save(img, "window-" + String(w) + ".png");
-        if (w == 720) {  // compact: the mode panel opens over the window from the top bar
-            static_cast<CorridorEditor*>(ed.get())->openModePanel(true);
-            save(ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f), "window-720-mode.png");
-        }
+        save(img, name);
     }
     proc.editorWidth = 1120; proc.editorHeight = 630;
     // Hold mode: the analysis panel opens under the window while a section is measured
