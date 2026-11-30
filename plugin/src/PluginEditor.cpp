@@ -90,7 +90,7 @@ struct Pal {
 };
 // True-black flat, for a monitor: a cool near-black ground under the top and bottom bars, the graph one
 // lightness step above it, dial discs a step above that; no rules, borders or shadows between them. One data hue,
-// gold, on the screen's main data (the output, the Target with its corridor and dial, the answer when on target);
+// gold, on the screen's main data (the output, the Target with its corridor and dial, "From target" when on target);
 // it never touches buttons, tabs or switches: a selection is marked by its label going white, and the one
 // primary button is an inverted white pill. Red is only for the ceiling, clipping and bypass. Greys: #b4b4b8
 // for secondary text, #949498 for meta, both at 4.5:1 or better on every surface.
@@ -119,7 +119,7 @@ void meterGloss(Graphics& g, Rectangle<float> r, bool vertical) {
 const Colour kTopFill(0xff0d0e10), kBarFill(0xff0d0e10);
 
 // ---------------------------------------------------------------- type: Inter Tabular, Regular and SemiBold
-// Mostly regular weight; SemiBold for names, titles, the chosen option and the answer figure.
+// Mostly regular weight; SemiBold for names, titles and the chosen option.
 struct FontSet {
     Typeface::Ptr sans, sansSemi;
     FontSet() {
@@ -823,12 +823,17 @@ public:
             }
             fillP.lineTo(X(n - 1), G.gb); fillP.closeSubPath();
             g.setColour(Colours::white.withAlpha(0.07f)); g.fillPath(fillP);
-            // the lines stop at the top of the dial row, so no trace runs through a dial's name or value;
-            // the input's area runs on behind the dials
-            Graphics::ScopedSaveState ss(g);
-            g.reduceClipRegion(Rectangle<int>(0, 0, int(G.w), int(G.dials.getY() - 4.f)));
             g.setColour(c.inLine); g.strokePath(inP, PathStrokeType(1.f, PathStrokeType::curved));
             g.setColour(kOutLine); g.strokePath(outP, PathStrokeType(2.f, PathStrokeType::curved, PathStrokeType::rounded));
+        }
+        // the bleed: the graph runs on behind the dials and fades gradually into the surface under them, so the
+        // dials sit in the graph and every trace stays quiet behind their names and values
+        {
+            const float f0 = G.dials.getY() - 56.f, f1 = G.dials.getY() + 34.f;
+            ColourGradient fade(c.surface.withAlpha(0.f), 0.f, f0, c.surface.withAlpha(0.86f), 0.f, f1, false);
+            fade.addColour(0.55, c.surface.withAlpha(0.55f));
+            g.setGradientFill(fade); g.fillRect(Rectangle<float>(x0, f0, x1 - x0, f1 - f0));
+            g.setColour(c.surface.withAlpha(0.86f)); g.fillRect(Rectangle<float>(x0, f1, x1 - x0, G.gb - f1 + 1.f));
         }
         // the three reference lines, each with a round handle at the right end and its name at the left
         auto& st = proc.state();
@@ -1058,19 +1063,23 @@ private:
 class Readouts : public Component {
 public:
     explicit Readouts(const Pal*& p) : pal(p) { setInterceptsMouseClicks(false, false); }
-    float outLevel = -120.f, gain = 0.f;
-    bool peak = false;  // the levels are peaks (dBFS) rather than RMS
+    float outLevel = -120.f, gain = 0.f, fromTarget = 0.f;
+    bool peak = false;      // the levels are peaks (dBFS) rather than RMS
+    bool fromLive = false;  // there is a level to judge (not silence, Hold or bypass)
+    bool onTarget = false;  // the engine says the output is on target: the figure goes gold
     String latency;
     float rightInset = 40.f;  // room for the size menu
     void paint(Graphics& g) override {
         const Pal& c = *pal;
         const float w = float(getWidth()), h = float(getHeight());
         g.setColour(kBarFill); g.fillRect(0.f, 0.f, w, h);
-        // right to left: latency, gain, output; each "Label:  value unit"
-        struct Item { String label, value, unit; };
-        const Item items[3] = {{"Latency", latency, " ms"},
+        // right to left: latency, gain, output, how far it is from the target; each "Label:  value unit"
+        struct Item { String label, value, unit; bool gold = false; };
+        const Item items[4] = {{"Latency", latency, " ms"},
                                {"Gain", fmtDb(gain, 1, true), " dB"},
-                               {"Out", outLevel > kSilent ? fmtDb(outLevel) : kDash, peak ? " dBFS" : " dB RMS"}};
+                               {"Out", outLevel > kSilent ? fmtDb(outLevel) : kDash, peak ? " dBFS" : " dB RMS"},
+                               {"From target", fromLive ? (std::abs(fromTarget) < 0.05f ? String("0.0") : fmtDb(fromTarget, 1, true)) : kDash,
+                                fromLive ? " dB" : "", onTarget}};
         const Font lf = text(11.5f), vf = num(11.5f);
         float x = w - rightInset;
         for (const auto& it : items) {
@@ -1079,40 +1088,11 @@ public:
             x -= uw;
             g.setFont(lf); g.setColour(c.muted); g.drawText(it.unit, Rectangle<float>(x, 0.f, uw + 2.f, h), Justification::centredLeft);
             x -= vw;
-            g.setFont(vf); g.setColour(c.text); g.drawText(it.value, Rectangle<float>(x, 0.f, vw + 2.f, h), Justification::centredLeft);
+            g.setFont(vf); g.setColour(it.gold ? kTargetLine : c.text); g.drawText(it.value, Rectangle<float>(x, 0.f, vw + 2.f, h), Justification::centredLeft);
             x -= lw;
             g.setFont(lf); g.setColour(c.muted); g.drawText(l, Rectangle<float>(x, 0.f, lw + 2.f, h), Justification::centredLeft);
             x -= 22.f;
         }
-    }
-
-private:
-    const Pal*& pal;
-};
-
-// ---------------------------------------------------------------- the answer, between the two dial groups
-// How far the output is from the target, as the largest figure on the screen; under it, the verdict and the
-// applied gain. A dash when there is nothing to judge (silence, Hold, bypass).
-class Answer : public Component {
-public:
-    explicit Answer(const Pal*& p) : pal(p) { setInterceptsMouseClicks(false, false); }
-    float distance = 0.f, gain = 0.f;
-    bool live = false;
-    String verdict;
-    int tone = 0;  // 1 on target, 0 plain, -1 quiet
-    void paint(Graphics& g) override {
-        const Pal& c = *pal;
-        const float w = float(getWidth());
-        const String fig = live ? (std::abs(distance) < 0.05f ? String("0.0") : fmtDb(distance, 1, true)) : kDash;
-        const Font big = num(28.f, true), unit = text(11.5f);
-        const float fw = widthOf(big, fig), uw = live ? widthOf(unit, " dB") : 0.f, x = (w - fw - uw) * 0.5f;
-        g.setFont(big); g.setColour(!live ? c.muted : tone > 0 ? kTargetLine : c.text);
-        g.drawText(fig, Rectangle<float>(x, 6.f, fw + 4.f, 34.f), Justification::centredLeft);
-        if (live) { g.setFont(unit); g.setColour(c.muted); g.drawText(" dB", Rectangle<float>(x + fw, 14.f, uw + 4.f, 24.f), Justification::centredLeft); }
-        g.setFont(text(10.f).withExtraKerningFactor(0.06f)); g.setColour(c.muted);
-        g.drawText("FROM TARGET", Rectangle<float>(0.f, 40.f, w, 12.f), Justification::centred);
-        g.setFont(text(11.5f)); g.setColour(tone > 0 ? c.text : tone < 0 ? c.muted : c.secondary);
-        g.drawFittedText(verdict, Rectangle<int>(0, 56, int(w), 16), Justification::centred, 1, 0.85f);
     }
 
 private:
@@ -1400,7 +1380,7 @@ public:
           rise(p, ids::rise, "Rise", [](double v) { return String(roundToInt(v)) + " ms"; }),
           fall(p, ids::fall, "Fall", [](double v) { return String(roundToInt(v)) + " ms"; }),
           trim(p, ids::trim, "Trim", [](double v) { return fmtDb(float(v), 1, true) + " dB"; }, true),
-          answer(pal), ab({"A", "B"}), rideTabs({"Ride", "Hold"}), tip(pal), drawer(p, pal), about(*checker, pal), prompt(*checker, pal) {
+          ab({"A", "B"}), rideTabs({"Ride", "Hold"}), tip(pal), drawer(p, pal), about(*checker, pal), prompt(*checker, pal) {
         look.pal = pal;
         look.apply();
         setLookAndFeel(&look);
@@ -1414,7 +1394,6 @@ public:
         rise.slider.setTooltip("Rise: how fast quiet passages are lifted");
         fall.slider.setTooltip("Fall: how fast loud passages are pulled down. A slow rise and a fast fall suit voice.");
         trim.slider.setTooltip("Output trim: a final change after the leveler, still under the ceiling");
-        addAndMakeVisible(answer);
         // Ride / Hold: tabs in the top bar, beside A / B
         rideTabs.setTitle("Ride or Hold");
         rideTabs.setTooltip("Ride: the gain follows the level continuously. Hold: analyze a section, then hold one fixed correction.");
@@ -1567,22 +1546,19 @@ public:
         if (updateBtn.isVisible()) { updateBtn.setBounds(statusX, 11, 150, 30); statusX += 162; }
         header.statusArea = statusRight - statusX >= 110 ? Rectangle<float>(float(statusX), 6.f, float(statusRight - statusX), kTopBar - 13.f)
                                                          : Rectangle<float>();
-        // the dial row, centred on the lower part of the graph, in two groups with the answer between them:
-        // when (Threshold, Response, with Rise and Fall under them) and where (Target, Range, Ceiling, with Trim)
+        // the dial row: five dials spread evenly across the graph, each centred in an equal share of its width,
+        // with Rise and Fall under Threshold and Response and Trim under Ceiling
         const auto d = geo.dials;
-        constexpr int answerW = 170;
-        const int slot = jlimit(96, 160, int((d.getWidth() - answerW) / 5.f));
-        int x = int(d.getX() + (d.getWidth() - float(slot * 5 + answerW)) * 0.5f);
-        const int dy = int(d.getY());
-        auto place = [&](Knob& k) { k.setBounds(x, dy, slot, Knob::kHeight); return x += slot, k.getX(); };
+        const float share = d.getWidth() / 5.f;
+        const int slot = jmin(int(share), 200), dy = int(d.getY());
+        int k5 = 0;
+        auto place = [&](Knob& k) { k.setBounds(int(d.getX() + share * (float(k5++) + 0.5f)) - slot / 2, dy, slot, Knob::kHeight); return k.getX(); };
         const int xThr = place(threshold), xResp = place(response);
-        answer.setBounds(x, dy + 6, answerW, 80);
-        x += answerW;
         place(target); place(range); const int xCeil = place(ceiling);
-        const int my = dy + Knob::kHeight + 2, mw = slot - 12;
-        rise.setBounds(xThr + 6, my, mw, 36);
-        fall.setBounds(xResp + 6, my, mw, 36);
-        trim.setBounds(xCeil + 6, my, mw, 36);
+        const int my = dy + Knob::kHeight + 2, mw = jmin(slot - 12, 150);
+        rise.setBounds(xThr + (slot - mw) / 2, my, mw, 36);
+        fall.setBounds(xResp + (slot - mw) / 2, my, mw, 36);
+        trim.setBounds(xCeil + (slot - mw) / 2, my, mw, 36);
         // the bottom bar
         const auto b = geo.bar.toNearestInt();
         readouts.setBounds(b);
@@ -1645,7 +1621,7 @@ public:
         readouts.peak = pkMode;
         readouts.outLevel = out;
         readouts.gain = g;
-        {   // the answer: how far from the target, and what it means
+        {   // how far from the target (the bottom bar) and the short status, both from the engine's own state
             const float tgt = proc.state().getRawParameterValue(ids::target)->load(), thr = proc.state().getRawParameterValue(ids::threshold)->load();
             const bool active = !holdMode && !byp && t.inRms.load() >= thr && out > kSilent;
             const float dist = out - tgt;
@@ -1655,14 +1631,9 @@ public:
             const String way = st == corridor::State::Boosting ? "Lifting" : st == corridor::State::Cutting ? "Lowering"
                              : st == corridor::State::Ceiling ? "Held by the ceiling" : st == corridor::State::Range ? "At the range"
                              : st == corridor::State::Returning ? "Returning to 0 dB" : "Measuring";
-            answer.live = active;
-            answer.distance = dist;
-            answer.tone = byp || !active ? -1 : onTarget ? 1 : 0;
-            answer.verdict = byp ? "Bypassed"
-                           : holdMode ? (t.holdValid.load() ? "Holding " + fmtDb(t.holdGain.load(), 1, true) + " dB" : "Hold: analyze below")
-                           : !active ? "Below the threshold"
-                           : onTarget ? "On target, gain " + fmtDb(g, 1, true) + " dB"
-                           : way + ", gain " + fmtDb(g, 1, true) + " dB";
+            readouts.fromLive = active;
+            readouts.fromTarget = dist;
+            readouts.onTarget = active && onTarget;
             header.statusShort = byp ? String("Bypassed")
                                : holdMode ? (t.holdValid.load() ? "Holding " + fmtDb(t.holdGain.load(), 1, true) + " dB" : String("Hold"))
                                : !active ? String("Below threshold")
@@ -1751,7 +1722,6 @@ private:
     Header header;
     Knob threshold, response, target, range, ceiling;
     MiniArc rise, fall, trim;
-    Answer answer;
     Tabs ab, rideTabs;
     PlainButton presetBtn{"Default"}, undoBtn{"Undo"}, redoBtn{"Redo"}, bypassBtn{"Bypass"};
     PlainButton easeBtn{"Return to 0 dB in silence|Off"}, detectBtn{"Target|RMS"}, sizeBtn{""};
