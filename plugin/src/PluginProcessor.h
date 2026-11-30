@@ -61,6 +61,7 @@ public:
     // UI preferences kept with the session
     int editorWidth = 1120, editorHeight = 630;  // the window size, without the Hold panel
     bool tipDismissedThisRun = false;
+    bool showCurve = true;  // the transfer curve panel on the graph (its KNEE tab folds it away); saved with the session
 
     // undo / redo of every parameter change, presets, and two A / B slots
     juce::UndoManager undo;

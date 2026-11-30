@@ -28,8 +28,7 @@ Both run the same engine (`core/`). Mono and stereo, at whatever sample rate the
   and curve follow the value it sets. Turning the dial or dragging the line sets the threshold by hand again.
 - **Knee** (dB, 0 to 24, the small arc under Threshold; 6 by default): how gently the correction eases in above the
   threshold. At 0 (Hard) it starts all at once; at 12 it reaches full size 12 dB above the threshold, so quiet sound
-  near the noise floor is moved gently. On the graph it is the arc where the transfer curve leaves the diagonal, and
-  the **« KNEE** tab on the upright at the knee's end can be dragged sideways to set it.
+  near the noise floor is moved gently. On the graph it is the bend where the transfer curve leaves the diagonal.
 - **Target**: the level you want, −40 to −3 dB. The default is −18. The level settles on the target itself,
   then holds still inside a small dead band so it never fidgets.
 - **Target: RMS / Peak** (in the bottom bar): what the target measures. **RMS** puts the average loudness
@@ -57,7 +56,7 @@ settings to compare; B starts as a copy of A, and both are saved with the sessio
 (Ctrl+Z, Ctrl+Shift+Z) for every change. Double-click a dial, or press Enter on it, to type a value;
 Alt-click resets it.
 
-The window is dark and flat, with no cards, glow or lines between parts (the meters' gloss, the fade under the dials and the dials' shading and shadows are its only gradients): the top and bottom bars
+The window is dark and flat, with no cards, glow or lines between parts (the meters' gloss, the fade under the dials and the dials' faint shading and shadows and the curve's fade are its only gradients): the top and bottom bars
 sit on a cool near-black, the graph one step lighter, the dial discs a step lighter again. Gold is the one colour
 on the data (the output, the Target with its corridor and its dial); everything you click stays white and grey, a
 selection is marked by its label turning white, and the one main button (Lock in Hold) is a white pill. Red is
@@ -70,13 +69,14 @@ dashed) lines each have a round handle like the Target's; drag them to set them.
 sits at the left edge and the Out meter at the right, with the one dB scale beside it: slim glossy bars in green,
 yellow in the last 6 dB under the ceiling and red past it, with a gold tick at the target and a light peak-hold
 tick; click them to clear the holds. The five dials sit gathered in the middle of the lower
-part of the graph, at Pro-C's sizes (an 80 px disc, about 120 px apart), drawn as Pro-C draws them: a disc lit from above (lighter at the top, darker below), a bevelled
-rim, a dark ring and a soft shadow, with the value as a gold arc and a gold dot; on Threshold a green-to-yellow outer
-arc shows the live input level. Under them are the small arcs that refine them
+part of the graph, at Pro-C's sizes (an 80 px disc, about 120 px apart), drawn as Pro-C3 draws them: a warm, near-flat charcoal disc on a soft shadow, a thin grey track
+ring on its edge along the sweep, the value as a gold arc tight inside the ring and a small gold dot at its end; on
+Threshold an olive arc just outside the ring shows the live input level. Under them are the small arcs that refine them
 underneath: Knee under Threshold, Rise under Response, Fall under Target and Trim under Ceiling. On the left of the
 graph, as on a compressor, a green **transfer curve** shows input level against output level: the diagonal below the
-threshold, the Knee's arc, the lift into the flat stretch on the Target (green up to there, grey after), and the
-cut beyond it, with a dashed upright at the threshold and a solid one, with its KNEE tab, where the knee ends. The graph runs on
+threshold, the Knee's bend, the lift into the flat stretch on the Target and the cut beyond it, drawn as one smooth
+line, green fading to grey once it has landed on the target. A dashed upright marks the threshold; the solid one is
+the panel's edge (0 dB in), with a **« KNEE** tab hanging off it that folds the curve away (and back). The graph runs on
 behind them and fades gradually into the surface under the dials, so they sit in the graph and no trace competes
 with their names. The bottom bar holds Return to 0 dB in silence and Target: RMS / Peak, then how far the output
 is from the target (gold when it is on target), the output level, the applied gain and the latency, and the

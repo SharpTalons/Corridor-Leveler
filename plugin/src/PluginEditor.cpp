@@ -308,58 +308,45 @@ public:
         return role == "data" ? c.accent : role == "thr" ? kThrLine : role == "ceil" ? c.negative : c.muted;
     }
 
-    // A dial as Pro-C draws one: a disc lit from above (lighter at the top, darker below, with a faint domed sheen),
-    // a bevelled rim, a dark ring round it and a soft shadow under it, so it has weight. The value is a gold arc
-    // just inside the rim and a gold dot is the pointer. The
+    // A dial as Pro-C3 draws one: a warm, near-flat charcoal disc on a soft shadow, a thin grey track ring on its
+    // edge along the sweep (open at the bottom), the value as a gold arc tight inside the ring and a small gold dot
+    // at the arc's end. Threshold carries the live input as an olive arc just outside the ring. The
     // value is a light arc just inside the rim (no track behind it) and a dot near the edge is the pointer;
     // the Target's arc and dot are gold, the screen's one data hue. Threshold and Target add a thin grey outer arc for the live level (the input on Threshold,
     // the output on Target). Keyboard focus brightens the disc's own rim.
     void drawRotarySlider(Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider& s) override {
         const Pal& c = p();
         const float cx = float(x) + float(w) * 0.5f, cy = float(y) + float(h) * 0.5f;
-        const float r = float(jmin(w, h)) * 0.5f - 9.f;  // the disc
+        const float r = float(jmin(w, h)) * 0.5f - 9.f;  // the disc (80 px across at the default size)
         const float ang = a0 + pos * (a1 - a0);
         const String role = s.getProperties().getWithDefault("role", "");
         const bool hot = s.isMouseOverOrDragging(), focus = s.hasKeyboardFocus(false);
         Path disc; disc.addEllipse(cx - r, cy - r, r * 2.f, r * 2.f);
-        // depth: a soft shadow under the dial, offset down
-        DropShadow(Colours::black.withAlpha(0.8f), 14, {0, 5}).drawForPath(g, disc);
-        auto arc = [&](float rad, float from, float to, float thick, const FillType& fill) {
+        DropShadow(Colours::black.withAlpha(0.55f), 12, {0, 4}).drawForPath(g, disc);  // it sits just above the graph
+        auto arc = [&](float rad, float from, float to, float thick, Colour col) {
             Path a; a.addCentredArc(cx, cy, rad, rad, 0.f, from, to, true);
-            g.setFillType(fill); g.strokePath(a, PathStrokeType(thick, PathStrokeType::curved, PathStrokeType::butt));
+            g.setColour(col); g.strokePath(a, PathStrokeType(thick, PathStrokeType::curved, PathStrokeType::butt));
         };
-        // the live level, as a thin outer arc: on Threshold the input in green running to yellow, on Target grey
+        // the disc: a warm, near-flat charcoal, a touch lighter towards the top
+        {
+            ColourGradient face(Colour(hot ? 0xff353033 : 0xff2e2a2c), cx - r * 0.3f, cy - r * 0.6f, Colour(hot ? 0xff272325 : 0xff221f21), cx + r * 0.3f, cy + r, false);
+            g.setGradientFill(face); g.fillPath(disc);
+        }
+        // the track: a thin grey ring along the sweep, on the disc's edge, open at the bottom
+        arc(r - 0.75f, a0, a1, 1.5f, (focus ? c.text : hot ? Colour(0xffb3adaf) : Colour(0xff8c8688)).withAlpha(0.9f));
+        // the live level, outside the ring: the input on Threshold in olive green, the output on Target in grey
         const var live = s.getProperties()["live"];
         if (!live.isVoid()) {
             const double lv = double(live);
             if (lv > s.getMinimum()) {
                 const float la = a0 + float(s.valueToProportionOfLength(jmin(lv, s.getMaximum()))) * (a1 - a0);
-                if (role == "thr") {
-                    ColourGradient gy(kCurve, cx - r, cy + r, Colour(0xffff9a2e), cx + r, cy + r, false);
-                    gy.addColour(0.5, Colour(0xffffc21a));
-                    arc(r + 5.5f, a0, la, 3.f, FillType(gy));
-                } else {
-                    arc(r + 5.5f, a0, la, 2.f, FillType(c.secondary));
-                }
+                if (role == "thr") arc(r + 5.5f, a0, la, 4.f, Colour(0xff7aa22c));
+                else arc(r + 5.f, a0, la, 2.f, c.secondary);
             }
         }
-        // a dark ring round the disc, then the disc itself, lit from above: lighter at the top, darker below
-        g.setColour(Colour(0xff08090a)); g.fillEllipse(cx - r - 1.5f, cy - r - 1.5f, (r + 1.5f) * 2.f, (r + 1.5f) * 2.f);
-        {
-            ColourGradient face(Colour(hot ? 0xff3e3f46 : 0xff36373d), cx, cy - r, Colour(hot ? 0xff222328 : 0xff1c1d21), cx, cy + r, false);
-            g.setGradientFill(face); g.fillPath(disc);
-            // a soft sheen in the upper half, like a slightly domed cap
-            ColourGradient sheen(Colours::white.withAlpha(0.07f), cx, cy - r * 0.55f, Colours::white.withAlpha(0.f), cx, cy + r * 0.2f, false);
-            g.setGradientFill(sheen); g.fillEllipse(cx - r * 0.86f, cy - r * 0.92f, r * 1.72f, r * 1.3f);
-        }
-        {   // the bevel: the rim catches the light at the top and falls into shade underneath
-            ColourGradient bevel(Colours::white.withAlpha(focus ? 0.7f : hot ? 0.34f : 0.24f), cx, cy - r, Colours::black.withAlpha(0.5f), cx, cy + r, false);
-            g.setGradientFill(bevel);
-            g.drawEllipse(cx - r + 0.75f, cy - r + 0.75f, (r - 0.75f) * 2.f, (r - 0.75f) * 2.f, focus ? 2.f : 1.3f);
-        }
-        // the value: a gold arc just inside the rim, and a gold dot for the pointer
-        if (pos > 0.003f) arc(r - 4.5f, a0, ang, 3.5f, FillType(c.accent));
-        const float pr = r - 11.f, d = jmax(5.f, r * 0.15f);
+        // the value: a gold arc tight inside the ring, and a small gold dot at its end
+        if (pos > 0.003f) arc(r - 4.f, a0, ang, 4.f, c.accent);
+        const float pr = r - 11.f, d = 4.5f;
         g.setColour(c.accent);
         g.fillEllipse(cx + std::sin(ang) * pr - d * 0.5f, cy - std::cos(ang) * pr - d * 0.5f, d, d);
     }
@@ -808,7 +795,7 @@ public:
     float analyzeSeconds = 0.f;
     const char* hover = nullptr;
     const char* dragId = nullptr;
-    Rectangle<float> kneeTab;   // where the KNEE tab was drawn, for dragging
+    Rectangle<float> kneeTab;   // where the KNEE tab was drawn, for clicking
     float curveSide = 0.f;      // the transfer curve's square, in px
     const char* emphasis = nullptr;  // a line whose dial is in use
 
@@ -959,40 +946,58 @@ public:
         const float thr = thresholdNow(), cei = st.getRawParameterValue(ids::ceiling)->load();
         const float kn = st.getRawParameterValue(ids::knee)->load();
         curveSide = jmin(G.gb - G.gt, (G.px1 - G.px0) * 0.45f);
-        auto xIn = [&](float v) { return G.px0 + (1.f - jlimit(0.f, kDbRange, -v) / kDbRange) * curveSide; };
-        auto outOf = [&](float L) {
-            if (L < thr) return L;
-            float w = 1.f;
-            if (kn > 0.f) { const float k = jlimit(0.f, 1.f, (L - thr) / kn); w = k * k * (3.f - 2.f * k); }
-            return jmin(L + w * jlimit(-rng, rng, tgt - L), cei);
-        };
-        // green up through the knee and the lift, until the curve lands on the target; grey past that
-        const float greenEnd = jmax(thr + kn, tgt - rng);
-        Path green, grey;
-        bool inGrey = false, first = true;
-        for (float L = -kDbRange; L <= 0.001f; L += 0.25f) {
-            const Point<float> pt(xIn(L), G.yOf(outOf(L)));
-            if (first) { green.startNewSubPath(pt); first = false; }
-            else if (L <= greenEnd) green.lineTo(pt);
-            else { if (!inGrey) { grey.startNewSubPath(green.getCurrentPosition()); inGrey = true; } grey.lineTo(pt); }
+        const float xEdge = std::round(G.px0 + curveSide) + 0.5f;  // the panel's edge: 0 dB input
+        // the tab hangs off the panel's edge at the top (or off the plot's left edge when the panel is folded)
+        const float tabX = proc.showCurve ? xEdge : G.px0;
+        kneeTab = {tabX, G.gt + 2.f, 16.f, 66.f};
+        const bool hot = hover == ids::knee;
+        if (proc.showCurve) {
+            auto xIn = [&](float v) { return G.px0 + (1.f - jlimit(0.f, kDbRange, -v) / kDbRange) * curveSide; };
+            // a smooth clamp: the engine's gain stops hard at the range, the drawing rounds it so the curve flows
+            auto softClamp = [](float v, float lo, float hi) {
+                constexpr float k = 3.f;
+                auto smax = [&](float a, float b) { return 0.5f * (a + b + std::sqrt((a - b) * (a - b) + k * k)); };
+                auto smin = [&](float a, float b) { return 0.5f * (a + b - std::sqrt((a - b) * (a - b) + k * k)); };
+                return smin(smax(v, lo), hi);
+            };
+            auto outOf = [&](float L) {
+                const float kk = jmax(kn, 1.5f);  // even a hard knee is drawn as a small round bend
+                const float k = jlimit(0.f, 1.f, (L - thr + kk * 0.5f) / kk), w = k * k * (3.f - 2.f * k);
+                return jmin(L + w * softClamp(tgt - L, -rng, rng), cei);
+            };
+            Path curve;
+            bool first = true;
+            for (float L = -kDbRange; L <= 0.001f; L += 0.25f) {
+                const Point<float> pt(xIn(L), G.yOf(outOf(L)));
+                if (first) { curve.startNewSubPath(pt); first = false; } else curve.lineTo(pt);
+            }
+            // green through the knee and the lift, fading to grey once it has landed on the target
+            const float xg = xIn(jmax(thr + kn, tgt - rng));
+            ColourGradient cg(kCurve, xg, 0.f, c.secondary.withAlpha(0.75f), xg + jmax(40.f, curveSide * 0.22f), 0.f, false);
+            g.setGradientFill(cg);
+            g.strokePath(curve, PathStrokeType(2.f, PathStrokeType::curved, PathStrokeType::rounded));
+            // the threshold, a dashed upright; the panel's edge, a solid one
+            const float xt = std::round(xIn(thr)) + 0.5f;
+            lineMark(g, Line<float>(xt, G.gt, xt, G.gb), kThrLine.withAlpha(0.5f), true, 1.f);
+            g.setColour(Colour(0xff4a4b52)); g.fillRect(xEdge - 0.5f, G.gt, 1.f, G.gb - G.gt);
         }
-        g.setColour(c.secondary.withAlpha(0.8f)); g.strokePath(grey, PathStrokeType(1.5f, PathStrokeType::curved, PathStrokeType::rounded));
-        g.setColour(kCurve); g.strokePath(green, PathStrokeType(2.f, PathStrokeType::curved, PathStrokeType::rounded));
-        // the threshold, a dashed upright; the end of the knee, a solid one with its KNEE tab at the top (drag it)
-        const float xt = std::round(xIn(thr)) + 0.5f, xk = std::round(xIn(jmin(0.f, thr + kn))) + 0.5f;
-        lineMark(g, Line<float>(xt, G.gt, xt, G.gb), kThrLine.withAlpha(0.55f), true, 1.f);
-        const bool hot = hover == ids::knee || dragId == ids::knee;
-        g.setColour(hot ? c.secondary : Colour(0xff4a4b52)); g.fillRect(xk - 0.5f, G.gt, 1.f, G.gb - G.gt);
-        kneeTab = {xk, G.gt + 4.f, 17.f, 62.f};
-        Path tab; tab.addRoundedRectangle(kneeTab.getX(), kneeTab.getY(), kneeTab.getWidth(), kneeTab.getHeight(), 4.f, 4.f, false, true, false, true);
+        // the KNEE tab: a narrow panel off the edge with a slanted foot, its name running down it; click to fold
+        Path tab;
+        const auto t = kneeTab;
+        tab.startNewSubPath(t.getX(), t.getY());
+        tab.lineTo(t.getRight() - 3.f, t.getY());
+        tab.quadraticTo(t.getRight(), t.getY(), t.getRight(), t.getY() + 3.f);
+        tab.lineTo(t.getRight(), t.getBottom() - 12.f);
+        tab.lineTo(t.getX(), t.getBottom());
+        tab.closeSubPath();
         g.setColour(hot ? c.hover : c.raised); g.fillPath(tab);
         g.setColour(hot ? c.secondary : c.control); g.strokePath(tab, PathStrokeType(1.f));
         {
             Graphics::ScopedSaveState ss(g);
-            g.addTransform(AffineTransform::rotation(kPi * 0.5f, kneeTab.getCentreX(), kneeTab.getCentreY()));
-            const auto lr = Rectangle<float>(kneeTab.getCentreX() - 31.f, kneeTab.getCentreY() - 8.f, 62.f, 16.f);
-            g.setFont(text(10.f).withExtraKerningFactor(0.12f)); g.setColour(hot ? c.text : c.secondary);
-            g.drawText(String(CharPointer_UTF8("\xc2\xab ")) + "KNEE", lr, Justification::centred);
+            g.addTransform(AffineTransform::rotation(kPi * 0.5f, t.getCentreX(), t.getY() + 30.f));
+            const auto lr = Rectangle<float>(t.getCentreX() - 28.f, t.getY() + 30.f - 7.f, 56.f, 14.f);
+            g.setFont(text(10.f, true).withExtraKerningFactor(0.12f)); g.setColour(hot ? c.text : c.secondary);
+            g.drawText(String(CharPointer_UTF8(proc.showCurve ? "\xc2\xab " : "\xc2\xbb ")) + "KNEE", lr, Justification::centredLeft);
         }
     }
 
@@ -1108,16 +1113,18 @@ public:
     void mouseMove(const MouseEvent& e) override {
         hover = hit(e.position);
         const bool meter = onMeter(e.position);
-        setTooltip(hover == ids::knee ? "Drag sideways to set the Knee: how gently the correction eases in above the threshold"
+        setTooltip(hover == ids::knee ? (proc.showCurve ? "Fold the transfer curve away. The Knee is set with the small arc under Threshold."
+                                                        : "Show the transfer curve and its knee")
                    : hover == ids::target ? "Drag to set the Target"
                    : hover == ids::threshold ? "Drag to set the Threshold"
                    : hover == ids::ceiling ? "Drag to set the Ceiling"
                    : meter ? "Peak meters. Click to clear the peak holds." : String());
-        setMouseCursor(hover == ids::knee ? MouseCursor::LeftRightResizeCursor : hover ? MouseCursor::UpDownResizeCursor : onMeter(e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+        setMouseCursor(hover == ids::knee ? MouseCursor::PointingHandCursor : hover ? MouseCursor::UpDownResizeCursor : onMeter(e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
     }
     void mouseExit(const MouseEvent&) override { hover = nullptr; }
     void mouseDown(const MouseEvent& e) override {
         if (onMeter(e.position)) { proc.core().resetPeakHolds(); return; }
+        if (hit(e.position) == ids::knee) { proc.showCurve = !proc.showCurve; repaint(); return; }  // fold or unfold the curve
         dragId = hit(e.position);
         if (dragId) if (auto* p = proc.state().getParameter(dragId)) {
             proc.undo.beginNewTransaction();
@@ -1130,12 +1137,6 @@ public:
         }
     }
     void mouseDrag(const MouseEvent& e) override {
-        if (dragId == ids::knee && curveSide > 0.f) {  // sideways: the knee ends where the tab is
-            const float L = -(1.f - jlimit(0.f, 1.f, (e.position.x - G.px0) / curveSide)) * kDbRange;
-            const float thr = thresholdNow();
-            if (auto* p = proc.state().getParameter(ids::knee)) p->setValueNotifyingHost(p->convertTo0to1(jlimit(0.f, 24.f, L - thr)));
-            return;
-        }
         if (dragId) if (auto* p = proc.state().getParameter(dragId)) p->setValueNotifyingHost(p->convertTo0to1(G.vOf(e.position.y)));
     }
     void mouseUp(const MouseEvent&) override {
