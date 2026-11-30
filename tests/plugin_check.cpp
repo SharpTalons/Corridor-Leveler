@@ -166,6 +166,15 @@ static void snapshots(const File& dir) {
         save(ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f), "window-hold.png");
         if (auto* m = proc.state().getParameter(ids::mode)) m->setValueNotifyingHost(0.f);
     }
+    // Bypassed: the graph steps back and says so
+    {
+        proc.editorWidth = 1120; proc.editorHeight = 630;
+        if (auto* b = proc.state().getParameter(ids::bypass)) b->setValueNotifyingHost(1.f);
+        std::unique_ptr<AudioProcessorEditor> ed(proc.createEditor());
+        static_cast<CorridorEditor*>(ed.get())->refreshNow();
+        save(ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f), "window-bypass.png");
+        if (auto* b = proc.state().getParameter(ids::bypass)) b->setValueNotifyingHost(0.f);
+    }
     // Peak detection: the target is a peak level, and the graph draws peaks to match
     {
         proc.editorWidth = 1120;
