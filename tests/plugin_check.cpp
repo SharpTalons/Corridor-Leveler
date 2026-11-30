@@ -45,6 +45,36 @@ static float runSine(AudioProcessor& p, double sr, float levelDb, double seconds
     return float(10 * std::log10(sum / double(cnt)));
 }
 
+// A speech-like signal for the screenshots: syllables (about 4 a second) whose loudness wanders by a few dB,
+// with short gaps between words, around levelDb RMS; so the graph shows what a voice looks like, not a block.
+static void runSpeech(AudioProcessor& p, double sr, float levelDb, double seconds, double& phase, uint32_t& seed, int block = 512) {
+    AudioBuffer<float> buf(2, block);
+    MidiBuffer midi;
+    auto rnd = [&seed] { seed = seed * 1664525u + 1013904223u; return float(seed >> 8) / float(1u << 24); };
+    const int blocks = int(seconds * sr / block);
+    double t = 0.0, sylEnd = 0.0;
+    float sylGain = 1.f, sylLen = 0.25f;
+    bool gap = false;
+    for (int b = 0; b < blocks; ++b) {
+        for (int k = 0; k < block; ++k) {
+            if (t >= sylEnd) {
+                gap = rnd() < 0.18f;
+                sylLen = gap ? 0.08f + 0.25f * rnd() : 0.14f + 0.18f * rnd();
+                sylGain = std::pow(10.f, (rnd() * 12.f - 6.f) / 20.f);
+                sylEnd = t + sylLen;
+            }
+            const float pos = float(1.0 - (sylEnd - t) / sylLen);
+            const float env = gap ? 0.03f : std::sin(MathConstants<float>::pi * pos) * sylGain;
+            const float amp = std::pow(10.f, levelDb / 20.f) * 1.9f * env;
+            const float v = amp * float(std::sin(phase) + 0.35 * std::sin(phase * 2.7));
+            phase += 2 * MathConstants<double>::pi * 180.0 / sr;
+            buf.setSample(0, k, v); buf.setSample(1, k, v * 0.94f);
+            t += 1.0 / sr;
+        }
+        p.processBlock(buf, midi);
+    }
+}
+
 static AudioProcessorParameter* findParam(AudioProcessor& p, const String& name) {
     for (auto* prm : p.getParameters()) if (prm->getName(64) == name) return prm;
     return nullptr;
@@ -112,10 +142,11 @@ static void snapshots(const File& dir) {
     proc.prepareToPlay(48000, 512);
     // a scripted session so the graph has history: quiet talk, silence, loud, normal
     double ph = 0;
-    runSine(proc, 48000, -31.f, 3.0, ph);
+    uint32_t seed = 7;
+    runSpeech(proc, 48000, -31.f, 3.0, ph, seed);
     runSine(proc, 48000, -70.f, 1.5, ph);
-    runSine(proc, 48000, -13.f, 2.5, ph);
-    runSine(proc, 48000, -24.f, 3.0, ph);
+    runSpeech(proc, 48000, -13.f, 2.5, ph, seed);
+    runSpeech(proc, 48000, -24.f, 3.0, ph, seed);
     proc.tipDismissedThisRun = true;  // the screenshots show the window itself, not the first-run tip
     auto save = [&](const Image& img, const String& name) {
         const File f = dir.getChildFile(name);
@@ -128,7 +159,7 @@ static void snapshots(const File& dir) {
     // (below 460 px of height it is compact: no graph, horizontal meters under the dials)
     struct Shot { int w, h; const char* name; };
     const Shot shots[] = {{1120, 630, "window-1120.png"}, {1600, 900, "window-1600.png"}, {860, 540, "window-860.png"},
-                          {1120, 330, "window-compact.png"}};
+                          {1120, 356, "window-compact.png"}};
     for (auto [w, h, name] : shots) {
         proc.editorWidth = w; proc.editorHeight = h;
         std::unique_ptr<AudioProcessorEditor> ed(proc.createEditor());
@@ -157,14 +188,23 @@ static void snapshots(const File& dir) {
         if (auto* m = proc.state().getParameter(ids::mode)) m->setValueNotifyingHost(1.f);
         std::unique_ptr<AudioProcessorEditor> ed(proc.createEditor());
         proc.core().requestAnalyzeStart();
-        runSine(proc, 48000, -28.f, 2.0, ph);
+        runSpeech(proc, 48000, -28.f, 2.0, ph, seed);
         runSine(proc, 48000, -70.f, 0.6, ph);
-        runSine(proc, 48000, -22.f, 1.4, ph);
+        runSpeech(proc, 48000, -22.f, 1.4, ph, seed);
         static_cast<CorridorEditor*>(ed.get())->refreshNow();
         const int h = 630 + CorridorEditor::drawerH;
         CHECK(std::abs(ed->getHeight() - h) <= 1, "hold-mode editor height %d, expected %d", ed->getHeight(), h);
         save(ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f), "window-hold.png");
         if (auto* m = proc.state().getParameter(ids::mode)) m->setValueNotifyingHost(0.f);
+    }
+    // Bypassed: the graph steps back and says so
+    {
+        proc.editorWidth = 1120; proc.editorHeight = 630;
+        if (auto* b = proc.state().getParameter(ids::bypass)) b->setValueNotifyingHost(1.f);
+        std::unique_ptr<AudioProcessorEditor> ed(proc.createEditor());
+        static_cast<CorridorEditor*>(ed.get())->refreshNow();
+        save(ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f), "window-bypass.png");
+        if (auto* b = proc.state().getParameter(ids::bypass)) b->setValueNotifyingHost(0.f);
     }
     // Peak detection: the target is a peak level, and the graph draws peaks to match
     {

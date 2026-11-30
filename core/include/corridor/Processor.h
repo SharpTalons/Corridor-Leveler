@@ -18,12 +18,16 @@ constexpr double kLookaheadSeconds = 0.005;  // limiter look-ahead = plugin late
 constexpr double kBlockSeconds = 0.010;      // control-rate block
 constexpr double kEaseDelaySeconds = 2.0;    // silence before "ease back" starts
 constexpr int kHistorySize = 1024;           // UI history ring (one entry per 20 ms)
-constexpr float kPeakLimitDb = 6.f;          // how far boosts may push short peaks into the limiter to reach the target
+constexpr float kPeakLimitDb = 6.f;
+constexpr float kAutoMargin = 10.f;          // Auto threshold: this far above the measured noise floor
+constexpr float kAutoMin = -70.f, kAutoMax = -24.f;  // ... and never outside these          // how far boosts may push short peaks into the limiter to reach the target
 
 struct Params {
     float target = -18.f;        // dB RMS, or dBFS peak when peakDetect is on
     bool peakDetect = false;     // false: the target is an RMS level; true: it is the peak level
     float threshold = -48.f;     // dB RMS: below this, no adjusting
+    float knee = 0.f;            // dB above the threshold over which the correction eases in (0 = all at once)
+    bool autoThreshold = false;  // set the threshold from the room's own noise floor (kAutoMargin above it)
     float responseMs = 400.f;    // how long it listens before judging the level: 10 (very fast) .. 3000 ms (slow)
     float riseMs = 400.f;        // how fast the gain lifts quiet passages (time constant)
     float fallMs = 80.f;         // how fast the gain pulls loud passages down (time constant)
@@ -70,6 +74,7 @@ struct Telemetry {
     std::atomic<float> inPeakL{-120.f}, inPeakR{-120.f}, outPeakL{-120.f}, outPeakR{-120.f};
     std::atomic<float> inBalance{0.f}, outBalance{0.f};
     std::atomic<float> gain{0.f}, level{-120.f}, limiterDb{0.f}, crest{10.f};
+    std::atomic<float> threshold{-48.f}, noiseFloor{-80.f};  // the threshold in use (auto or set) and the measured floor
     std::atomic<int> state{0};
     std::atomic<bool> percussive{false};
     std::atomic<bool> levelValid{false};
@@ -153,6 +158,8 @@ private:
     float g_ = 0.f, gCur_ = 0.f, gInc_ = 0.f;
     float activeT_ = 0.f, silentT_ = 10.f, crest_ = 10.f, prevBlockDb_ = -120.f, onsetRate_ = 0.f;
     bool perc_ = false;
+    float floor_ = -60.f;     // the noise floor, from the quietest blocks: falls fast, rises slowly
+    float thr_ = -48.f;       // the threshold in use this block (the parameter, or auto)
     bool correcting_ = true;  // moving towards the target; stops once it is reached, starts again past the dead band
     float holdG_ = kNoHold;
     struct Analysis { bool on = false; double t = 0, sum = 0; int count = 0; float pk = 0.f; } an_;

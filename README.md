@@ -17,11 +17,18 @@ Both run the same engine (`core/`). Mono and stereo, at whatever sample rate the
 
 ## Controls
 
-- **Ride / Hold** (the pill in the dial row): Ride adjusts the gain continuously. Hold opens an analysis panel under the window:
+- **Ride / Hold** (in the top bar, beside A / B): Ride adjusts the gain continuously. Hold opens an analysis panel under the window:
   press **Analyze** (or the **A** key), play a typical section while the live input waveform lights up, then
   press **Lock** (or it locks after 20 s). One fixed correction is then held. Analyze / Lock is also a host
   parameter, so a hotkey, Stream Deck or MIDI button can press it: each press analyzes, the next locks.
 - **Threshold** (dB RMS, −70 to 0): below this it stops adjusting, so silence, breaths and noise never trigger a boost.
+- **Auto threshold** (the small **AUTO** button at the Threshold dial's top left; off by default): Corridor listens
+  to the room, measures its noise floor from the quietest moments between words, and keeps the threshold 10 dB above
+  it (never below −70 or above −24). The AUTO button lights gold while it is on, and the threshold line, corridor
+  and curve follow the value it sets. Turning the dial or dragging the line sets the threshold by hand again.
+- **Knee** (dB, 0 to 24, the small arc under Threshold; 6 by default): how gently the correction eases in above the
+  threshold. At 0 (Hard) it starts all at once; at 12 it reaches full size 12 dB above the threshold, so quiet sound
+  near the noise floor is moved gently. On the graph it is the bend where the transfer curve leaves the diagonal.
 - **Target**: the level you want, −40 to −3 dB. The default is −18. The level settles on the target itself,
   then holds still inside a small dead band so it never fidgets.
 - **Target: RMS / Peak** (in the bottom bar): what the target measures. **RMS** puts the average loudness
@@ -35,30 +42,47 @@ Both run the same engine (`core/`). Mono and stereo, at whatever sample rate the
 - **Ceiling** (dBFS, −60 to 0): the highest peak allowed, enforced by a 5 ms look-ahead brick-wall limiter.
   To reach the target, boosts may push short peaks (consonants, plosives) up to 6 dB into that limiter; a boost
   that would need more is held back. Half the dial covers −12 to 0, where it is usually set.
-- **Rise, fall, trim** (the small curved sliders under the dials; hover one to read its value):
+- **Rise, fall, trim** (the small curved sliders under the dials, each with its value):
   - **Rise** (ms): how fast quiet passages are lifted.
   - **Fall** (ms): how fast loud passages are pulled down. A slow rise and a fast fall suit voice.
   - **Output trim** (dB): a final +/-12 dB after the leveler, still under the ceiling.
 - **Return to 0 dB in silence** (in the bottom bar, on by default): after 2 s of silence the gain glides back to 0 dB. Off, the
   gain freezes below the threshold instead.
-- **Bypass** (top right): click-free, and keeps the same latency so nothing jumps. While bypassed the button
-  turns red and reads **Bypassed**.
+- **Bypass** (top right, or the **B** key): click-free, and keeps the same latency so nothing jumps. While
+  bypassed the button turns red and reads **Bypassed**, and the graph dims.
 
 Also in the top bar: **presets** (Stream voice, Podcast, Music bed, Drums, Quiet room), **A / B** (two complete
 settings to compare; B starts as a copy of A, and both are saved with the session), and **undo / redo**
 (Ctrl+Z, Ctrl+Shift+Z) for every change. Double-click a dial, or press Enter on it, to type a value;
 Alt-click resets it.
 
-The window is one dark surface in an analyzer style, with no cards, gradients or glow. The level graph fills it:
-the input over the last 10 s as a translucent grey area with its line, the output as a light grey line (RMS or
-peak, following the target), over a faint grid. The **Target** (green), **Threshold** (grey, dashed) and
-**Ceiling** (red, dashed) lines each have a round handle; drag them to set them. Along the top, a red **gain**
-line shows how much Corridor boosted or cut, moment by moment, with the limiter's catches marked under it. The
-two slim peak meters sit at the right edge with one dB scale beside them, in olive, yellow and red zones with a
-gold peak-hold tick; click them to clear the holds. The dials sit straight on the lower part of the graph, which
-runs on behind them: matte discs with the value as a gold arc inside the rim and a gold dot for a pointer, their
-names in small grey capitals. The bottom bar holds Return to 0 dB in silence and Target: RMS / Peak, then the
-output level, the applied gain and the latency, and the window-size menu.
+The window is dark and flat, with no cards, glow or lines between parts (the meters' gloss, the fade under the dials and the dials' faint shading and shadows and the curve's fade are its only gradients): the top and bottom bars
+sit on a cool near-black, the graph one step lighter, the dial discs a step lighter again. Gold is the one colour
+on the data (the output, the Target with its corridor and its dial); everything you click stays white and grey, a
+selection is marked by its label turning white, and the one main button (Lock in Hold) is a white pill. Red is
+kept for the ceiling, clipping and bypass. The level graph fills it:
+the input over the last 10 s as a translucent grey area with its line, the output as a gold line (RMS or
+peak, following the target), over a faint grid, with a legend at its top right. The **corridor** is drawn around
+the gold **Target** line: a brighter band for the dead band where the level holds still, inside a soft band of
+every input level the Range can bring back to the target. The **Threshold** (grey, dashed) and **Ceiling** (red,
+dashed) lines each have a round handle like the Target's; drag them to set them. The In meter
+sits at the left edge and the Out meter at the right, with the one dB scale beside it: slim glossy bars in green,
+yellow in the last 6 dB under the ceiling and red past it, with a gold tick at the target and a light peak-hold
+tick; click them to clear the holds. The five dials sit gathered in the middle of the lower
+part of the graph, at Pro-C's sizes (an 80 px disc, about 120 px apart), drawn as Pro-C3 draws them: a warm, near-flat charcoal disc on a soft shadow, a thin grey track
+ring on its edge along the sweep, the value as a gold arc tight inside the ring and a small gold dot at its end; on
+Threshold an olive arc just outside the ring shows the live input level. Under them are the small arcs that refine them
+underneath: Knee under Threshold, Rise under Response, Fall under Target and Trim under Ceiling. On the left of the
+graph, as on a compressor, a green **transfer curve** shows input level against output level: the diagonal below the
+threshold, the Knee's bend, the lift into the flat stretch on the Target and the cut beyond it, drawn as one smooth
+line, green fading to grey once it has landed on the target. A dashed upright marks the threshold; the solid one is
+the panel's edge (0 dB in), with a **« KNEE** tab hanging off it that folds the curve away (and back). The graph runs on
+behind them and fades gradually into the surface under the dials, so they sit in the graph and no trace competes
+with their names. The bottom bar holds Return to 0 dB in silence and Target: RMS / Peak, then how far the output
+is from the target (gold when it is on target), the output level, the applied gain and the latency, and the
+window-size menu. The status sentence in the top bar shortens to
+a few words when the window is narrow. When an update is out, the Update button opens a prompt (Update or Ignore)
+rather than installing at once.
 
 The text is set in Inter with tabular figures, so live numbers don't shift, and it keeps one size at every window
 size: the graph takes the extra room, and its dB scale adds figures when there is height for them. Resize the

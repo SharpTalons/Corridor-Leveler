@@ -101,6 +101,7 @@ void Processor::reset() {
     ms_.fill(0.0); pk_.fill(0.f); act_.fill(0); li_ = 0;
     gCur_ = g_ + p_.trimDb; gInc_ = 0.f;
     inCh_ = ChannelMeter{}; outCh_ = ChannelMeter{};
+    floor_ = -60.f; thr_ = p_.threshold;
     activeT_ = 0.f; silentT_ = 10.f; crest_ = 10.f; perc_ = false; prevBlockDb_ = -120.f; onsetRate_ = 0.f;
     an_ = Analysis{};
     bypassMix_ = p_.bypass ? 1.f : 0.f;
@@ -189,11 +190,19 @@ void Processor::controlBlock() {
     const int i = li_;
     ms_[size_t(i)] = in_.blockMs; pk_[size_t(i)] = in_.blockPeak;
     const float sl = in_.rmsDb;
-    const bool active = sl >= p_.threshold;
     const float blockDb = msToDb(in_.blockMs);
+    // the noise floor: follows the quietest 10 ms blocks down quickly (about 0.3 s) and creeps up slowly (about
+    // 8 s), so speech never lifts it but a louder room does. Digital silence does not count.
+    if (blockDb > -100.f) {
+        const float tc = blockDb < floor_ ? 0.3f : 8.f;
+        floor_ += (blockDb - floor_) * (1.f - std::exp(-dt / tc));
+    }
+    thr_ = p_.autoThreshold ? clampv(floor_ + kAutoMargin, kAutoMin, kAutoMax) : p_.threshold;
+    t_.threshold.store(thr_); t_.noiseFloor.store(floor_);
+    const bool active = sl >= thr_;
     // Only blocks that are themselves above the threshold count towards the level, so the fading
     // tail of a sentence (or a drum decay) never drags the reading down and causes a boost.
-    act_[size_t(i)] = (active && blockDb >= p_.threshold) ? 1 : 0;
+    act_[size_t(i)] = (active && blockDb >= thr_) ? 1 : 0;
     const bool onset = active && blockDb - prevBlockDb_ > 15.f;  // sharp attack within 10 ms
     prevBlockDb_ = blockDb;
     onsetRate_ += ((onset ? 100.f : 0.f) - onsetRate_) * 0.005f;  // onsets per second, ~2 s smoothing
@@ -254,7 +263,11 @@ void Processor::controlBlock() {
             const float band = p_.responseMs < 100.f ? 0.2f : 0.75f;
             if (d > band) correcting_ = true;
             else if (d < 0.1f) correcting_ = false;
-            target = correcting_ ? p_.target - L : g;
+            // the knee: just above the threshold the correction eases in, reaching its full size knee dB
+            // above it (a smooth step), so quiet sound near the noise floor is moved gently, not all at once
+            float w = 1.f;
+            if (p_.knee > 0.f) { const float k = clampv((sl - thr_) / p_.knee, 0.f, 1.f); w = k * k * (3.f - 2.f * k); }
+            target = correcting_ ? w * (p_.target - L) : g;
             tau = (target > g ? p_.riseMs : p_.fallMs) / 1000.f;
             if (perc_) tau = std::max(tau, std::min(0.6f, tau * 3.f));  // drums: follow the groove, not each hit
             st = d < band ? State::OnTarget : (outLvl < p_.target ? State::Boosting : State::Cutting);

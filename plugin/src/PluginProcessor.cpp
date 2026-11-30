@@ -10,6 +10,8 @@ CorridorAudioProcessor::CorridorAudioProcessor()
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       apvts(*this, &undo, "CorridorLeveler", createLayout()) {
     pThreshold = apvts.getRawParameterValue(ids::threshold);
+    pKnee = apvts.getRawParameterValue(ids::knee);
+    pAutoThr = apvts.getRawParameterValue(ids::autoThreshold);
     pTarget = apvts.getRawParameterValue(ids::target);
     pResponse = apvts.getRawParameterValue(ids::response);
     pRange = apvts.getRawParameterValue(ids::range);
@@ -34,6 +36,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout CorridorAudioProcessor::crea
             [dec](float v, int) { return String(v, dec); });
     };
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{ids::threshold, 1}, "Threshold", NormalisableRange<float>(-70.f, 0.f, 0.5f), -48.f, db("dB RMS", 1)));
+    l.add(std::make_unique<AudioParameterBool>(ParameterID{ids::autoThreshold, 1}, "Auto threshold", false));
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID{ids::knee, 1}, "Knee", NormalisableRange<float>(0.f, 24.f, 0.5f), 6.f, db("dB", 1)));
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{ids::target, 1}, "Target", NormalisableRange<float>(-40.f, -3.f, 0.5f), -18.f, db("dB", 1)));
     l.add(std::make_unique<AudioParameterChoice>(ParameterID{ids::detect, 1}, "Target measures", StringArray{"RMS", "Peak"}, 0));
     // times run on a log taper, so the fast end of the dial has room
@@ -77,6 +81,8 @@ void CorridorAudioProcessor::run(juce::AudioBuffer<float>& buffer, bool forceByp
 
     corridor::Params p;
     p.threshold = pThreshold->load();
+    p.knee = pKnee->load();
+    p.autoThreshold = pAutoThr->load() > 0.5f;
     p.target = pTarget->load();
     p.peakDetect = pDetect->load() > 0.5f;
     p.responseMs = pResponse->load();
@@ -112,6 +118,7 @@ void CorridorAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
     st.setProperty("holdGain", t.holdGain.load(), nullptr);
     st.setProperty("editorWidth", editorWidth, nullptr);
     st.setProperty("editorHeight", editorHeight, nullptr);
+    st.setProperty("showCurve", showCurve, nullptr);
     st.setProperty("presetName", presetName, nullptr);
     st.setProperty("slot", slot, nullptr);
     for (int i = 0; i < 2; ++i) {  // the A / B slots travel with the session
@@ -138,22 +145,23 @@ void CorridorAudioProcessor::setStateInformation(const void* data, int sizeInByt
         undo.clearUndoHistory();
         editorWidth = st.getProperty("editorWidth", 1120);
         editorHeight = st.getProperty("editorHeight", 630);
+        showCurve = st.getProperty("showCurve", true);
         if (st.getProperty("holdValid", false)) dsp.setStoredHoldGain(true, float(st.getProperty("holdGain", 0.0)));
     }
 }
 
 // ---------------------------------------------------------------- presets, A / B
-static const char* const kValueIds[] = {ids::threshold, ids::target, ids::response, ids::range, ids::ceiling, ids::rise, ids::fall, ids::trim, ids::ease};
+static const char* const kValueIds[] = {ids::threshold, ids::target, ids::response, ids::range, ids::ceiling, ids::rise, ids::fall, ids::trim, ids::ease, ids::knee};
 
 const std::vector<CorridorAudioProcessor::Preset>& CorridorAudioProcessor::presets() {
     static const std::vector<Preset> list = {
-        //  name            thr    tgt    resp    rng   ceil   rise   fall   trim  return-to-0
-        {"Default",        -48.f, -18.f,  400.f, 12.f, -1.0f,  400.f,  80.f, 0.f, true},
-        {"Stream voice",   -50.f, -18.f,  250.f, 12.f, -1.0f,  350.f,  50.f, 0.f, false},
-        {"Podcast",        -52.f, -19.f,  600.f, 10.f, -1.5f,  700.f, 120.f, 0.f, true},
-        {"Music bed",      -45.f, -24.f, 1500.f,  8.f, -1.0f, 1500.f, 600.f, 0.f, false},
-        {"Drums",          -40.f, -16.f,  800.f,  6.f, -1.0f,  800.f, 300.f, 0.f, false},
-        {"Quiet room",     -58.f, -20.f,  400.f, 18.f, -1.0f,  500.f,  80.f, 0.f, true},
+        //  name            thr    tgt    resp    rng   ceil   rise   fall   trim  return-to-0  knee
+        {"Default",        -48.f, -18.f,  400.f, 12.f, -1.0f,  400.f,  80.f, 0.f, true,        6.f},
+        {"Stream voice",   -50.f, -18.f,  250.f, 12.f, -1.0f,  350.f,  50.f, 0.f, false,       6.f},
+        {"Podcast",        -52.f, -19.f,  600.f, 10.f, -1.5f,  700.f, 120.f, 0.f, true,        6.f},
+        {"Music bed",      -45.f, -24.f, 1500.f,  8.f, -1.0f, 1500.f, 600.f, 0.f, false,       3.f},
+        {"Drums",          -40.f, -16.f,  800.f,  6.f, -1.0f,  800.f, 300.f, 0.f, false,       0.f},
+        {"Quiet room",     -58.f, -20.f,  400.f, 18.f, -1.0f,  500.f,  80.f, 0.f, true,       10.f},
     };
     return list;
 }
@@ -180,7 +188,7 @@ void CorridorAudioProcessor::applyPreset(int index) {
     juce::NamedValueSet v;
     v.set(ids::threshold, p.threshold); v.set(ids::target, p.target); v.set(ids::response, p.responseMs);
     v.set(ids::range, p.range); v.set(ids::ceiling, p.ceiling); v.set(ids::rise, p.riseMs); v.set(ids::fall, p.fallMs);
-    v.set(ids::trim, p.trim); v.set(ids::ease, p.ease ? 1.f : 0.f);
+    v.set(ids::trim, p.trim); v.set(ids::ease, p.ease ? 1.f : 0.f); v.set(ids::knee, p.knee);
     undo.beginNewTransaction("Preset");
     applyValues(v);
     presetName = p.name;
@@ -189,7 +197,7 @@ void CorridorAudioProcessor::applyPreset(int index) {
 bool CorridorAudioProcessor::presetEdited() const {
     for (const auto& p : presets()) {
         if (presetName != p.name) continue;
-        const float want[] = {p.threshold, p.target, p.responseMs, p.range, p.ceiling, p.riseMs, p.fallMs, p.trim, p.ease ? 1.f : 0.f};
+        const float want[] = {p.threshold, p.target, p.responseMs, p.range, p.ceiling, p.riseMs, p.fallMs, p.trim, p.ease ? 1.f : 0.f, p.knee};
         for (size_t i = 0; i < std::size(kValueIds); ++i)
             if (std::abs(apvts.getRawParameterValue(kValueIds[i])->load() - want[i]) > 0.051f) return true;
         return false;

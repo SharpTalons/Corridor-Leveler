@@ -35,16 +35,16 @@ constexpr int kWaveEntries = 300;   // 6 s in the analysis panel
 // ---------------------------------------------------------------- geometry
 // One surface, laid out again (never scaled) at every size, so the text keeps one size:
 //   top bar      52 px
-//   graph        everything between the bars: a gain band at the top, then the level plot, 0 to -80 dB,
-//                with the two meters and one dB scale at the right edge
+//   graph        everything between the bars: the level plot, 0 to -80 dB, with the In meter at the left
+//                edge and the Out meter and one dB scale at the right
 //   dial row     sits on the lower part of the graph (the graph runs on behind it): five dials, the
 //                Ride / Hold pill, and under them the small Rise, Fall and Trim sliders
 //   bottom bar   28 px: settings and readouts as "label: value", and the window-size menu
 // Below kCompactBelow px of height there is no graph: the dial row sits under the top bar and horizontal
 // In, Out and Gain meters run under it.
 constexpr float kTopBar = 52.f, kBottomBar = 28.f;
-constexpr float kDialRowH = 150.f;  // dials (112) and the small sliders under them (38)
-constexpr int kCompactBelow = 460, kCompactH = 330;
+constexpr float kDialRowH = 176.f;  // dials (138) and the small sliders under them (38)
+constexpr int kCompactBelow = 460, kCompactH = 356;
 constexpr float kDbRange = 80.f;
 constexpr float kBarW = 6.f, kBarGap = 2.f;
 struct Geo {
@@ -53,25 +53,25 @@ struct Geo {
     Rectangle<float> bar, dials, meterBand;
     float px0 = 0, px1 = 0;   // plot, left to right
     float gt = 0, gb = 0;     // level plot, 0 to -80 dB
-    float lt = 0, lb = 0;     // gain band
+    float lt = 0, lb = 0;     // (no gain band now; kept at the top bar's edge)
     float inBarX = 0, outBarX = 0;
     void layout(float width, float height) {
         w = width; h = height;
         compact = h < float(kCompactBelow);
         bar = {0.f, h - kBottomBar, w, kBottomBar};
         const float pair = kBarW * 2.f + kBarGap;
+        inBarX = 14.f;                 // In at the left edge, Out at the right, with the one dB scale beside it
         outBarX = w - 14.f - pair;
-        inBarX = outBarX - 8.f - pair;
-        px0 = 0.f; px1 = inBarX - 46.f;
+        px0 = inBarX + pair + 12.f; px1 = outBarX - 46.f;
         if (compact) {
             dials = {16.f, kTopBar + 10.f, w - 32.f, kDialRowH};
             meterBand = {16.f, dials.getBottom() + 4.f, w - 32.f, bar.getY() - dials.getBottom() - 12.f};
             lt = lb = gt = gb = 0.f;
         } else {
             meterBand = {};
-            lt = kTopBar + 12.f; lb = lt + 36.f;
-            gt = lb + 40.f; gb = bar.getY() - 14.f;
-            dials = {16.f, bar.getY() - 6.f - kDialRowH, px1 - 16.f, kDialRowH};
+            lt = lb = kTopBar;
+            gt = kTopBar + 44.f; gb = bar.getY() - 14.f;
+            dials = {px0 + 4.f, bar.getY() - 6.f - kDialRowH, px1 - px0 - 4.f, kDialRowH};
         }
     }
     float yOf(float v) const { return gt + jlimit(0.f, kDbRange, -v) / kDbRange * (gb - gt); }
@@ -88,21 +88,39 @@ struct Pal {
     Colour accent, positive, negative, warning;
     Colour inLine, grid, track, shade;
 };
-// Analyzer style: a flat charcoal ground, grey text and one gold accent (value arcs, selections and anything
-// switched on). The graph is grey (input and output) with a red gain line, a green Target, a grey dashed
-// Threshold and a red dashed Ceiling. Meter zones are olive, yellow and red. Text greys pass 4.5:1.
+// True-black flat, for a monitor: a cool near-black ground under the top and bottom bars, the graph one
+// lightness step above it, dial discs a step above that; no rules, borders or shadows between them. One data hue,
+// gold, on the screen's main data (the output, the Target with its corridor and dial, "From target" when on target);
+// it never touches buttons, tabs or switches: a selection is marked by its label going white, and the one
+// primary button is an inverted white pill. Red is only for the ceiling, clipping and bypass. Greys: #b4b4b8
+// for secondary text, #949498 for meta, both at 4.5:1 or better on every surface.
 const Pal kDark{true,
-                Colour(0xff232327), Colour(0xff19191c), Colour(0xff2c2c31), Colour(0xff36363c), Colour(0xff2e2e33), Colour(0xff48484f),
-                Colour(0xffe8e8ec), Colour(0xffb8b8c0), Colour(0xff8e8e98),
-                Colour(0xffffc21a), Colour(0xff9cc23a), Colour(0xffff4d4d), Colour(0xffe6c229),
-                Colour(0xff77777e), Colour(0xff2b2b30), Colour(0xff111113), Colour(0x00000000)};
-const Colour kKnobRim(0xff5a5a62), kFrame(0xff4a4a52);
-// the graph, in the analyzer's colours: grey traces, a red gain line, a green target
-const Colour kOutLine(0xffcacace), kGainLine(0xffef4056), kTargetLine(0xff8db43a), kThrLine(0xff9a9aa2);
-const Colour kTopFill(0xff1b1b1e), kBarFill(0xff151517);
+                Colour(0xff0d0e10), Colour(0xff16171a), Colour(0xff222327), Colour(0xff2b2c31), Colour(0xff1f2024), Colour(0xff3a3b41),
+                Colour(0xfff4f4f6), Colour(0xffb4b4b8), Colour(0xff949498),
+                Colour(0xffffc21a), Colour(0xffb9bbc1), Colour(0xffff4d5e), Colour(0xffff8a3d),
+                Colour(0xff6e7076), Colour(0xff222327), Colour(0xff0a0b0c), Colour(0x00000000)};
+const Colour kKnobRim(0xff3e3f46), kFrame(0xff2a2b30);
+const Colour kValueArc(0xffdcdde1);
+const Colour kCurve(0xff9cc23a);  // the transfer curve, in the analyzer's green  // a dial's value arc and pointer: light, not a hue
+// the graph: grey input, gold output, a light gain line; the Target and its corridor in the same gold
+const Colour kOutLine(0xffffc21a), kGainLine(0xffc9cacf), kTargetLine(0xffffc21a), kThrLine(0xff9a9ba1);
+// The meters keep their own colours: green, yellow in the last 6 dB under the ceiling, red past it, each with a
+// glossy finish (a light sheen across the bar fading to a slight shade on the far side). The gloss is the one
+// gradient in the window.
+const Colour kMeterSafe(0xff6fd14a), kNearCeiling(0xffffd23f);
+// a glossy finish over a filled meter segment: horizontal bars shade top to bottom, vertical ones left to right
+void meterGloss(Graphics& g, Rectangle<float> r, bool vertical) {
+    if (r.isEmpty()) return;
+    ColourGradient gl = vertical ? ColourGradient(Colours::white.withAlpha(0.55f), r.getX(), 0.f, Colours::black.withAlpha(0.22f), r.getRight(), 0.f, false)
+                                 : ColourGradient(Colours::white.withAlpha(0.55f), 0.f, r.getY(), Colours::black.withAlpha(0.22f), 0.f, r.getBottom(), false);
+    gl.addColour(0.35, Colours::white.withAlpha(0.12f));
+    gl.addColour(0.55, Colours::white.withAlpha(0.f));
+    g.setGradientFill(gl); g.fillRect(r);
+}
+const Colour kTopFill(0xff0d0e10), kBarFill(0xff0d0e10);
 
 // ---------------------------------------------------------------- type: Inter Tabular, Regular and SemiBold
-// Mostly regular weight; SemiBold for names, titles, the chosen option and the answer figure.
+// Mostly regular weight; SemiBold for names, titles and the chosen option.
 struct FontSet {
     Typeface::Ptr sans, sansSemi;
     FontSet() {
@@ -127,7 +145,7 @@ std::pair<String, String> splitFigure(const String& s) {
 // draws a figure (mono, ink) followed by its unit (text face, grey), aligned as one string
 void drawFigure(Graphics& g, const String& s, Rectangle<float> r, Justification j, float px, Colour ink, Colour unitCol) {
     const auto [fig, unit] = splitFigure(s);
-    const Font ff = num(px), uf = text(px - 1.f);
+    const Font ff = num(px), uf = text(px >= 12.f ? 11.5f : 10.f);
     const float fw = widthOf(ff, fig), uw = widthOf(uf, unit), total = fw + uw;
     float x = j.testFlags(Justification::horizontallyCentred) ? r.getCentreX() - total * 0.5f
             : j.testFlags(Justification::right) ? r.getRight() - total : r.getX();
@@ -180,7 +198,12 @@ void drawIcon(Graphics& g, const String& name, Rectangle<float> a, Colour col, b
     const PathStrokeType st(1.5f, PathStrokeType::curved, PathStrokeType::rounded);
     g.setColour(col);
     Path p;
-    if (name == "resize") {
+    if (name == "ear") {  // headphones: a band over two cups
+        p.addCentredArc(cx, cy + s * 0.08f, s * 0.36f, s * 0.36f, 0.f, -kPi * 0.62f, kPi * 0.62f, true);
+        g.strokePath(p, st);
+        g.fillRoundedRectangle(cx - s * 0.42f, cy + s * 0.02f, s * 0.2f, s * 0.34f, s * 0.06f);
+        g.fillRoundedRectangle(cx + s * 0.22f, cy + s * 0.02f, s * 0.2f, s * 0.34f, s * 0.06f);
+    } else if (name == "resize") {
         p.startNewSubPath(x + s * 0.18f, y + s * 0.82f); p.lineTo(x + s * 0.82f, y + s * 0.18f);
         p.startNewSubPath(x + s * 0.5f, y + s * 0.18f); p.lineTo(x + s * 0.82f, y + s * 0.18f); p.lineTo(x + s * 0.82f, y + s * 0.5f);
         p.startNewSubPath(x + s * 0.18f, y + s * 0.5f); p.lineTo(x + s * 0.18f, y + s * 0.82f); p.lineTo(x + s * 0.5f, y + s * 0.82f);
@@ -261,12 +284,12 @@ public:
         setColour(Label::textColourId, c.text);
         setColour(Label::textWhenEditingColourId, c.text);
         setColour(Label::backgroundWhenEditingColourId, c.raised);
-        setColour(Label::outlineWhenEditingColourId, c.accent);
+        setColour(Label::outlineWhenEditingColourId, c.text);
         setColour(TextEditor::textColourId, c.text);
         setColour(TextEditor::backgroundColourId, c.raised);
         setColour(TextEditor::outlineColourId, c.control);
-        setColour(TextEditor::highlightColourId, c.accent.withAlpha(0.35f));
-        setColour(TextEditor::focusedOutlineColourId, c.accent);
+        setColour(TextEditor::highlightColourId, c.text.withAlpha(0.25f));
+        setColour(TextEditor::focusedOutlineColourId, c.text);
         setColour(CaretComponent::caretColourId, c.text);
         setColour(TooltipWindow::backgroundColourId, c.dark ? c.raised : c.surface);
         setColour(TooltipWindow::textColourId, c.text);
@@ -282,43 +305,50 @@ public:
     // the colour and the dash of the line a dial moves
     Colour roleColour(const String& role) const {
         const Pal& c = p();
-        return role == "data" ? kTargetLine : role == "thr" ? kThrLine : role == "ceil" ? c.negative : c.muted;
+        return role == "data" ? c.accent : role == "thr" ? kThrLine : role == "ceil" ? c.negative : c.muted;
     }
 
-    // A dial in the analyzer style: a dark matte disc edged by a thin light ring and a dark outline. The
-    // value is a gold arc just inside the rim (no track behind it) and a gold dot near the edge is the
-    // pointer. Threshold and Target add a thin outer arc for the live level: olive for the input on
-    // Threshold, grey for the output on Target.
+    // A dial as Pro-C3 draws one: a warm, near-flat charcoal disc on a soft shadow, a thin grey track ring on its
+    // edge along the sweep (open at the bottom), the value as a gold arc tight inside the ring and a small gold dot
+    // at the arc's end. Threshold carries the live input as an olive arc just outside the ring. The
+    // value is a light arc just inside the rim (no track behind it) and a dot near the edge is the pointer;
+    // the Target's arc and dot are gold, the screen's one data hue. Threshold and Target add a thin grey outer arc for the live level (the input on Threshold,
+    // the output on Target). Keyboard focus brightens the disc's own rim.
     void drawRotarySlider(Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider& s) override {
         const Pal& c = p();
         const float cx = float(x) + float(w) * 0.5f, cy = float(y) + float(h) * 0.5f;
-        const float r = float(jmin(w, h)) * 0.5f - 9.f;  // the disc
+        const float r = float(jmin(w, h)) * 0.5f - 9.f;  // the disc (80 px across at the default size)
         const float ang = a0 + pos * (a1 - a0);
         const String role = s.getProperties().getWithDefault("role", "");
-        const bool hot = s.isMouseOverOrDragging();
+        const bool hot = s.isMouseOverOrDragging(), focus = s.hasKeyboardFocus(false);
+        Path disc; disc.addEllipse(cx - r, cy - r, r * 2.f, r * 2.f);
+        DropShadow(Colours::black.withAlpha(0.55f), 12, {0, 4}).drawForPath(g, disc);  // it sits just above the graph
         auto arc = [&](float rad, float from, float to, float thick, Colour col) {
             Path a; a.addCentredArc(cx, cy, rad, rad, 0.f, from, to, true);
             g.setColour(col); g.strokePath(a, PathStrokeType(thick, PathStrokeType::curved, PathStrokeType::butt));
         };
+        // the disc: a warm, near-flat charcoal, a touch lighter towards the top
+        {
+            ColourGradient face(Colour(hot ? 0xff353033 : 0xff2e2a2c), cx - r * 0.3f, cy - r * 0.6f, Colour(hot ? 0xff272325 : 0xff221f21), cx + r * 0.3f, cy + r, false);
+            g.setGradientFill(face); g.fillPath(disc);
+        }
+        // the track: a thin grey ring along the sweep, on the disc's edge, open at the bottom
+        arc(r - 0.75f, a0, a1, 1.5f, (focus ? c.text : hot ? Colour(0xffb3adaf) : Colour(0xff8c8688)).withAlpha(0.9f));
+        // the live level, outside the ring: the input on Threshold in olive green, the output on Target in grey
         const var live = s.getProperties()["live"];
         if (!live.isVoid()) {
             const double lv = double(live);
             if (lv > s.getMinimum()) {
                 const float la = a0 + float(s.valueToProportionOfLength(jmin(lv, s.getMaximum()))) * (a1 - a0);
-                arc(r + 5.5f, a0, la, 2.f, role == "thr" ? c.positive : c.secondary);
+                if (role == "thr") arc(r + 5.5f, a0, la, 4.f, Colour(0xff7aa22c));
+                else arc(r + 5.f, a0, la, 2.f, c.secondary);
             }
         }
-        g.setColour(Colours::black.withAlpha(0.45f));
-        g.fillEllipse(cx - r - 2.f, cy - r - 2.f, (r + 2.f) * 2.f, (r + 2.f) * 2.f);
-        g.setColour(hot ? c.hover : c.raised);
-        g.fillEllipse(cx - r, cy - r, r * 2.f, r * 2.f);
-        g.setColour(hot ? c.secondary : kKnobRim);
-        g.drawEllipse(cx - r + 0.75f, cy - r + 0.75f, (r - 0.75f) * 2.f, (r - 0.75f) * 2.f, 1.5f);
-        if (pos > 0.003f) arc(r - 4.f, a0, ang, 3.f, c.accent);
-        const float pr = r - 10.f, d = jmax(5.f, r * 0.15f);
+        // the value: a gold arc tight inside the ring, and a small gold dot at its end
+        if (pos > 0.003f) arc(r - 4.f, a0, ang, 4.f, c.accent);
+        const float pr = r - 11.f, d = 4.5f;
         g.setColour(c.accent);
         g.fillEllipse(cx + std::sin(ang) * pr - d * 0.5f, cy - std::cos(ang) * pr - d * 0.5f, d, d);
-        if (s.hasKeyboardFocus(false)) { g.setColour(c.accent); g.drawEllipse(cx - r - 8.f, cy - r - 8.f, (r + 8.f) * 2.f, (r + 8.f) * 2.f, 1.5f); }
     }
 
     // the thin sliders; with the "arc" property, the small curved sliders under the dials (Rise, Fall, Trim):
@@ -341,17 +371,17 @@ public:
                 g.setColour(c.accent); g.strokePath(val, PathStrokeType(3.f, PathStrokeType::curved, PathStrokeType::butt));
             }
             g.setColour(c.accent); const auto d = pt(t1); g.fillEllipse(d.x - 2.f, d.y - 2.f, 4.f, 4.f);
-            if (s.hasKeyboardFocus(false)) { g.setColour(c.accent); g.drawRoundedRectangle(s.getLocalBounds().toFloat().reduced(1.f), 3.f, 1.f); }
+            if (s.hasKeyboardFocus(false)) { g.setColour(c.text); g.drawRoundedRectangle(s.getLocalBounds().toFloat().reduced(1.f), 3.f, 1.f); }
             return;
         }
         const float cy = std::round(float(y) + float(h) * 0.5f), x0 = float(x) + 6.f, x1 = float(x + w) - 6.f;
         const float px = jlimit(x0, x1, pos);
         g.setColour(c.track); g.fillRect(x0, cy - 1.f, x1 - x0, 2.f);
-        g.setColour(c.accent); g.fillRect(x0, cy - 1.f, px - x0, 2.f);
+        g.setColour(kValueArc); g.fillRect(x0, cy - 1.f, px - x0, 2.f);
         const float tr = s.isMouseOverOrDragging() ? 7.f : 6.f;
         g.setColour(c.raised); g.fillEllipse(px - tr, cy - tr, tr * 2.f, tr * 2.f);
         g.setColour(s.isMouseOverOrDragging() ? c.secondary : kKnobRim); g.drawEllipse(px - tr + 0.75f, cy - tr + 0.75f, (tr - 0.75f) * 2.f, (tr - 0.75f) * 2.f, 1.5f);
-        if (s.hasKeyboardFocus(false)) { g.setColour(c.accent); g.drawEllipse(px - 10.f, cy - 10.f, 20.f, 20.f, 1.5f); }
+        if (s.hasKeyboardFocus(false)) { g.setColour(c.text); g.drawEllipse(px - 10.f, cy - 10.f, 20.f, 20.f, 1.5f); }
     }
 
     // Buttons, by property "kind":
@@ -367,16 +397,24 @@ public:
         const bool on = b.getToggleState();
         if (kind == "switch") {
             const auto t = Rectangle<float>(r.getRight() - 32.f, r.getCentreY() - 9.f, 32.f, 18.f);
-            g.setColour(on ? c.accent : c.track); g.fillRoundedRectangle(t, 9.f);
+            g.setColour(on ? c.text : c.track); g.fillRoundedRectangle(t, 9.f);
             const float kx = on ? t.getRight() - 16.f : t.getX() + 2.f;
             g.setColour(on ? c.surface : c.secondary);
             g.fillEllipse(kx, t.getY() + 2.f, 14.f, 14.f);
-            if (b.hasKeyboardFocus(false)) { g.setColour(c.accent); g.drawRoundedRectangle(t.expanded(3.f), 12.f, 1.5f); }
+            if (b.hasKeyboardFocus(false)) { g.setColour(c.text); g.drawRoundedRectangle(t.expanded(3.f), 12.f, 1.5f); }
+            return;
+        }
+        if (kind == "chip") {
+            const auto pill = r.reduced(0.5f);
+            g.setColour(over || down ? c.hover : c.raised); g.fillRoundedRectangle(pill, pill.getHeight() * 0.5f);
+            g.setColour(on ? c.accent.withAlpha(0.85f) : over ? c.secondary : c.control);
+            g.drawRoundedRectangle(pill, pill.getHeight() * 0.5f, 1.f);
+            if (b.hasKeyboardFocus(false)) { g.setColour(c.text); g.drawRoundedRectangle(pill.expanded(2.f), pill.getHeight() * 0.5f + 2.f, 1.f); }
             return;
         }
         if (kind == "bar") {
             if (over || down) { g.setColour(c.hover); g.fillRoundedRectangle(r.reduced(0.f, 3.f), 3.f); }
-            if (b.hasKeyboardFocus(false)) { g.setColour(c.accent); g.drawRoundedRectangle(r.reduced(0.f, 3.f), 3.f, 1.f); }
+            if (b.hasKeyboardFocus(false)) { g.setColour(c.text); g.drawRoundedRectangle(r.reduced(0.f, 3.f), 3.f, 1.f); }
             return;
         }
         if (kind == "icon") {
@@ -384,13 +422,17 @@ public:
             const auto disc = r.withSizeKeepingCentre(d, d);
             const bool alarm = bool(b.getProperties().getWithDefault("danger", false)) && on;
             if (alarm) { g.setColour(c.negative.withAlpha(c.dark ? 0.18f : 0.12f)); g.fillEllipse(disc); }
+            else if (bool(b.getProperties().getWithDefault("goldOn", false))) {  // a small round button with a rim
+                g.setColour(over || down ? c.hover : c.raised); g.fillEllipse(disc);
+                g.setColour(on ? c.accent.withAlpha(0.7f) : c.control); g.drawEllipse(disc.reduced(0.5f), 1.f);
+            }
             else if (over || down) { g.setColour(c.hover); g.fillEllipse(disc); }
-            if (b.hasKeyboardFocus(false)) { g.setColour(c.accent); g.drawEllipse(disc.expanded(1.f), 1.5f); }
+            if (b.hasKeyboardFocus(false)) { g.setColour(c.text); g.drawEllipse(disc.expanded(1.f), 1.5f); }
             return;
         }
-        const float rad = 4.f;
+        const float rad = kind == "primary" ? r.getHeight() * 0.5f : 6.f;
         if (kind == "primary") {
-            g.setColour(!b.isEnabled() ? c.track : over || down ? c.accent.brighter(0.15f) : c.accent);
+            g.setColour(!b.isEnabled() ? c.track : over || down ? c.text.withAlpha(0.86f) : c.text);
             g.fillRoundedRectangle(r, rad);
         } else if (kind == "control") {
             const bool danger = b.getProperties().getWithDefault("danger", false);
@@ -402,13 +444,19 @@ public:
         } else if (over) {
             g.setColour(c.hover); g.fillRoundedRectangle(r, rad);
         }
-        if (b.hasKeyboardFocus(false)) { g.setColour(c.accent); g.drawRoundedRectangle(r.expanded(2.f), rad + 2.f, 1.5f); }
+        if (b.hasKeyboardFocus(false)) { g.setColour(c.text); g.drawRoundedRectangle(r.expanded(2.f), rad + 2.f, 1.5f); }
     }
 
     void drawButtonText(Graphics& g, TextButton& b, bool over, bool) override {
         const Pal& c = p();
         const String kind = b.getProperties().getWithDefault("kind", "control");
         if (kind == "switch") return;  // its label is drawn by the panel
+        if (kind == "chip") {  // the word, gold when on
+            g.setFont(text(10.f).withExtraKerningFactor(0.08f));
+            g.setColour(b.getToggleState() ? c.accent : over ? c.text : c.secondary);
+            g.drawText(b.getButtonText(), b.getLocalBounds().toFloat(), Justification::centred);
+            return;
+        }
         if (kind == "bar") {  // "Label|value": the label in grey, the value lighter (gold when on)
             const auto parts = StringArray::fromTokens(b.getButtonText(), "|", "");
             const Font lf = text(11.5f), vf = text(11.5f);
@@ -416,7 +464,7 @@ public:
             const auto r = b.getLocalBounds().toFloat().reduced(8.f, 0.f);
             g.setFont(lf); g.setColour(c.muted);
             g.drawText(l, r, Justification::centredLeft);
-            g.setFont(vf); g.setColour(b.getToggleState() ? c.accent : over ? c.text : c.secondary);
+            g.setFont(vf); g.setColour(b.getToggleState() || over ? c.text : c.secondary);
             g.drawText(v, r.withTrimmedLeft(widthOf(lf, l)), Justification::centredLeft);
             return;
         }
@@ -425,14 +473,14 @@ public:
         const bool filledToggle = kind == "control" && on && b.getClickingTogglesState();
         const Colour col = !b.isEnabled() ? c.muted.withAlpha(0.6f)
                          : kind == "primary" ? c.surface
-                         : filledToggle ? (alarm ? Colours::white : c.accent)
+                         : filledToggle ? (alarm ? Colours::white : c.text)
                          : alarm ? c.negative
-                         : kind == "icon" ? (over ? c.text : c.secondary)
+                         : kind == "icon" ? (on && bool(b.getProperties().getWithDefault("goldOn", false)) ? c.accent : over ? c.text : c.secondary)
                          : on || over ? c.text : c.secondary;
         const auto r = b.getLocalBounds().toFloat();
         const String icon = b.getProperties().getWithDefault("icon", "");
         const String trailing = b.getProperties().getWithDefault("trailing", "");
-        const Font f = text(float(b.getProperties().getWithDefault("fontSize", 13.0)), kind == "primary");
+        const Font f = text(float(b.getProperties().getWithDefault("fontSize", 12.5)), kind == "primary");
         g.setFont(f);
         if (icon.isNotEmpty() && b.getButtonText().isEmpty()) {
             const float is = jmin(16.f, r.getHeight() * 0.55f);
@@ -462,19 +510,19 @@ public:
         g.fillAll(c.dark ? c.raised : c.surface);
         g.setColour(c.control); g.drawRect(0, 0, w, h, 1);
     }
-    Font getPopupMenuFont() override { return text(13.f); }
+    Font getPopupMenuFont() override { return text(12.5f); }
     int getPopupMenuBorderSize() override { return 6; }
     Font getLabelFont(Label& l) override { return l.getFont(); }
     void drawTooltip(Graphics& g, const String& t, int w, int h) override {
         const Pal& c = p();
         g.fillAll(c.dark ? c.raised : c.surface);
         g.setColour(c.control); g.drawRect(0, 0, w, h, 1);
-        g.setColour(c.text); g.setFont(text(12.f));
+        g.setColour(c.text); g.setFont(text(11.5f));
         g.drawFittedText(t, Rectangle<int>(0, 0, w, h).reduced(8, 4), Justification::centredLeft, 4);
     }
     Rectangle<int> getTooltipBounds(const String& t, Point<int> pos, Rectangle<int> parent) override {
-        const int w = jmin(320, int(widthOf(text(12.f), t)) + 20);
-        const int lines = int(std::ceil(widthOf(text(12.f), t) / float(w - 16))) ;
+        const int w = jmin(320, int(widthOf(text(11.5f), t)) + 20);
+        const int lines = int(std::ceil(widthOf(text(11.5f), t) / float(w - 16))) ;
         const int h = 10 + 16 * jmax(1, lines);
         return Rectangle<int>(pos.x > parent.getCentreX() ? pos.x - (w + 12) : pos.x + 12, pos.y + 16, w, h).constrainedWithin(parent);
     }
@@ -551,7 +599,7 @@ public:
         slider.onValueChange = [this] { repaint(); };
         // the editor: a small field over the value; Enter applies, Escape cancels
         editor.setJustification(Justification::centred);
-        editor.setFont(num(13.f));
+        editor.setFont(num(12.5f));
         editor.setIndents(4, 3);
         editor.onReturnKey = [this, &proc] { commit(proc); };
         editor.onEscapeKey = [this] { closeEditor(); };
@@ -580,7 +628,8 @@ public:
     void setLive(float db) { slider.getProperties().set("live", db); }
 
     // the dial on top, then its name in small grey capitals (led by the mark of the line it moves), then the value
-    static constexpr int kDial = 72, kDialTop = 0, kNameTop = 76, kValueTop = 92, kHeight = 112;
+    // sized as Pro-C sizes its main dials: an 80 px disc (the dial box adds room for the outer arc)
+    static constexpr int kDial = 98, kDialTop = 0, kNameTop = 102, kValueTop = 118, kHeight = 138;
     void resized() override {
         slider.setBounds((getWidth() - kDial) / 2, kDialTop, kDial, kDial);
         editor.setBounds((getWidth() - 104) / 2, kValueTop - 2, 104, 22);
@@ -592,23 +641,27 @@ public:
         const float w = float(getWidth()), cx = w * 0.5f;
         const String role = slider.getProperties()["role"].toString();
         const bool hot = slider.isMouseOverOrDragging() || isEditing();
-        const Font tf = text(11.f).withExtraKerningFactor(0.06f);
+        const Font tf = text(10.f).withExtraKerningFactor(0.06f);
+        const var autoVar = slider.getProperties()["auto"];
+        const bool autoOn = !autoVar.isVoid() && bool(autoVar);  // Threshold on Auto: the value shown is the auto one
         const String name = title.toUpperCase();
         const bool hasMark = role.isNotEmpty();
         const float tw = widthOf(tf, name) + (hasMark ? 18.f : 0.f);
         float tx = cx - tw * 0.5f;
         const float ny = float(kNameTop) + 8.f;
-        if (hasMark) { lineMark(g, Line<float>(tx, ny, tx + 11.f, ny), look->roleColour(role), role != "data", 1.5f); tx += 18.f; }
+        if (hasMark) tx += 18.f;
+        const String val = autoOn ? fmtDb(float(double(slider.getProperties()["autoValue"]))) + " dB" : slider.getTextFromValue(slider.getValue());
+        if (hasMark) lineMark(g, Line<float>(tx - 18.f, ny, tx - 7.f, ny), look->roleColour(role), role != "data", 1.5f);
         g.setFont(tf); g.setColour(hot ? c.text : c.secondary);
         g.drawText(name, Rectangle<float>(tx, float(kNameTop), tw, 16.f), Justification::centredLeft);
         if (endLabels.first.isNotEmpty()) {  // which way is which: the start of the sweep is fast, the end slow
-            const float dy = float(kDialTop) + float(kDial) - 8.f, half = float(kDial) * 0.5f;
+            const float dy = float(kDialTop) + float(kDial) - 4.f, half = float(kDial) * 0.5f;
             g.setFont(text(10.f)); g.setColour(c.muted);
-            g.drawText(endLabels.first, Rectangle<float>(cx - half - 40.f, dy - 6.f, 36.f, 12.f), Justification::centredRight);
-            g.drawText(endLabels.second, Rectangle<float>(cx + half + 4.f, dy - 6.f, 36.f, 12.f), Justification::centredLeft);
+            g.drawText(endLabels.first, Rectangle<float>(cx - half + 2.f, dy - 6.f, 34.f, 12.f), Justification::centredLeft);
+            g.drawText(endLabels.second, Rectangle<float>(cx + half - 36.f, dy - 6.f, 34.f, 12.f), Justification::centredRight);
         }
         if (!isEditing())
-            drawFigure(g, slider.getTextFromValue(slider.getValue()), Rectangle<float>(0.f, float(kValueTop), w, 16.f), Justification::centred, 11.5f,
+            drawFigure(g, val, Rectangle<float>(0.f, float(kValueTop), w, 16.f), Justification::centred, 11.5f,
                        hot ? c.text : c.secondary, c.muted);
     }
     DialSlider slider;
@@ -647,8 +700,11 @@ public:
         const Pal& c = look->p();
         const bool hot = slider.isMouseOverOrDragging();
         const auto r = Rectangle<float>(0.f, 20.f, float(getWidth()), 14.f);
-        if (hot) drawFigure(g, slider.getTextFromValue(slider.getValue()), r, Justification::centred, 11.f, c.text, c.muted);
-        else { g.setFont(text(10.5f).withExtraKerningFactor(0.06f)); g.setColour(c.secondary); g.drawText(title.toUpperCase(), r, Justification::centred); }
+        const Font nf = text(10.f).withExtraKerningFactor(0.06f), vf = num(10.f);
+        const String nm = title.toUpperCase() + "  ", v = slider.getTextFromValue(slider.getValue());
+        const float nw = widthOf(nf, nm), vw = widthOf(vf, v), x = r.getCentreX() - (nw + vw) * 0.5f;
+        g.setFont(nf); g.setColour(hot ? c.text : c.secondary); g.drawText(nm, Rectangle<float>(x, r.getY(), nw + 2.f, r.getHeight()), Justification::centredLeft);
+        g.setFont(vf); g.setColour(hot ? c.text : c.muted); g.drawText(v, Rectangle<float>(x + nw, r.getY(), vw + 2.f, r.getHeight()), Justification::centredLeft);
     }
     DialSlider slider;
 
@@ -698,15 +754,15 @@ public:
         for (int i = 0; i < labels.size(); ++i) {
             const auto r = slot(i);
             const bool sel = i == selected;
-            g.setColour(sel ? c.accent : hoverIndex == i ? c.text : c.muted);
+            g.setColour(sel ? c.text : hoverIndex == i ? c.secondary : c.muted);
             const float tw = widthOf(f, labels[i]);
             const float tx = r.getX();
             g.drawText(labels[i], Rectangle<float>(tx, 0.f, tw + 2.f, float(getHeight()) - 1.f), Justification::centredLeft);
-            if (sel) { g.setColour(c.accent); g.fillRect(tx, float(getHeight()) - 1.f, tw, 1.f); }
+
         }
         if (hasKeyboardFocus(false)) {
             const auto r = slot(selected);
-            g.setColour(c.accent);
+            g.setColour(c.text);
             g.drawRoundedRectangle(Rectangle<float>(r.getX() - 6.f, 4.f, widthOf(f, labels[selected]) + 12.f, float(getHeight()) - 9.f), 4.f, 1.5f);
         }
     }
@@ -730,7 +786,7 @@ private:
 // ---------------------------------------------------------------- the window ground, the cards and the level card's contents
 struct MeterVals { float peakL = -120.f, peakR = -120.f, hold = -120.f; };
 
-class Scene : public Component {
+class Scene : public Component, public SettableTooltipClient {
 public:
     Scene(CorridorAudioProcessor& p, const Pal*& pal_, const Geo& geo) : proc(p), pal(pal_), G(geo) { hist.reserve(kHist); }
     std::vector<corridor::Snapshot> hist;
@@ -739,14 +795,22 @@ public:
     float analyzeSeconds = 0.f;
     const char* hover = nullptr;
     const char* dragId = nullptr;
+    Rectangle<float> kneeTab;   // where the KNEE tab was drawn, for clicking
+    float curveSide = 0.f;      // the transfer curve's square, in px
     const char* emphasis = nullptr;  // a line whose dial is in use
+
+    // the threshold in use: the parameter, or, with Auto on, the one the engine set from the noise floor
+    float thresholdNow() const {
+        return proc.state().getRawParameterValue(ids::autoThreshold)->load() > 0.5f ? proc.core().telemetry().threshold.load()
+                                                                                     : proc.state().getRawParameterValue(ids::threshold)->load();
+    }
+    float levelOf(const char* id) const { return id == ids::threshold ? thresholdNow() : proc.state().getRawParameterValue(id)->load(); }
 
     // One surface: the ground, the two bars, and the graph between them (or, compact, the meter band).
     void paint(Graphics& g) override {
         const Pal& c = *pal;
         g.fillAll(c.ground);
-        g.setColour(kTopFill); g.fillRect(0.f, 0.f, G.w, kTopBar);
-        g.setColour(c.rule); g.fillRect(0.f, kTopBar - 1.f, G.w, 1.f);
+        g.setColour(c.surface); g.fillRect(0.f, kTopBar, G.w, G.bar.getY() - kTopBar);
         if (G.compact) paintMeterBand(g, c);
         else paintLevel(g, c);
     }
@@ -756,18 +820,18 @@ public:
         // grid: a line at every scale step (stronger every 10 dB when the step is finer) and every second;
         // one dB scale, small grey figures beside the meters
         const int step = G.dbStep();
-        g.setFont(num(10.5f));
+        g.setFont(num(10.f));
         for (int v = 0; v >= -80; v -= step) {
             const float y = std::round(G.yOf(float(v)));
             g.setColour(v % 10 == 0 ? c.grid : c.grid.interpolatedWith(c.ground, 0.5f)); g.fillRect(x0, y, x1 - x0, 1.f);
             g.setColour(c.muted);
-            g.drawText(fmtDb(float(v), 0), Rectangle<float>(x1 + 4.f, y - 7.f, G.inBarX - x1 - 10.f, 14.f), Justification::centredRight);
+            g.drawText(fmtDb(float(v), 0), Rectangle<float>(x1 + 4.f, y - 7.f, G.outBarX - x1 - 10.f, 14.f), Justification::centredRight);
         }
         const int n = int(hist.size());
         const float sx = (x1 - x0) / float(kHist - 1);
         for (int sec = 1; sec < 10; ++sec) {
             g.setColour(c.grid.interpolatedWith(c.ground, 0.5f));
-            g.fillRect(std::round(x1 - float(sec * 50) * sx), G.lt, 1.f, G.gb - G.lt);
+            g.fillRect(std::round(x1 - float(sec * 50) * sx), G.gt, 1.f, G.gb - G.gt);
         }
         auto X = [&](int k) { return x1 - float(n - 1 - k) * sx; };
         if (analyzing && n > 1) {  // the stretch being measured in Hold
@@ -775,6 +839,19 @@ public:
             const float ax = X(n - 1 - span);
             g.setColour(c.accent.withAlpha(0.07f));
             g.fillRect(Rectangle<float>(ax, G.gt, x1 - ax, G.gb - G.gt));
+        }
+        // the corridor: around the Target, the dead band where it holds still, inside the span of input levels
+        // the Range can bring back to the target; two flat gold tints
+        {
+            auto& stc = proc.state();
+            const float tgt = stc.getRawParameterValue(ids::target)->load(), rng = stc.getRawParameterValue(ids::range)->load();
+            const float band = stc.getRawParameterValue(ids::response)->load() < 100.f ? 0.2f : 0.75f;
+            const float yr0 = G.yOf(jmin(0.f, tgt + rng)), yr1 = G.yOf(tgt - rng);
+            g.setColour(kTargetLine.withAlpha(0.045f)); g.fillRect(Rectangle<float>(x0, yr0, x1 - x0, yr1 - yr0));
+            g.setColour(kTargetLine.withAlpha(0.06f));
+            g.fillRect(Rectangle<float>(x0, std::round(yr0), x1 - x0, 1.f)); g.fillRect(Rectangle<float>(x0, std::round(yr1), x1 - x0, 1.f));
+            const float yb0 = G.yOf(tgt + band), yb1 = G.yOf(tgt - band);
+            g.setColour(kTargetLine.withAlpha(0.16f)); g.fillRect(Rectangle<float>(x0, yb0, x1 - x0, jmax(3.f, yb1 - yb0)));
         }
         // the traces: the input as a translucent grey area with its line, the output as a light grey line
         const bool peak = peakMode(proc);  // the graph draws what the target measures
@@ -791,91 +868,168 @@ public:
             fillP.lineTo(X(n - 1), G.gb); fillP.closeSubPath();
             g.setColour(Colours::white.withAlpha(0.07f)); g.fillPath(fillP);
             g.setColour(c.inLine); g.strokePath(inP, PathStrokeType(1.f, PathStrokeType::curved));
-            g.setColour(kOutLine); g.strokePath(outP, PathStrokeType(1.5f, PathStrokeType::curved, PathStrokeType::rounded));
+            g.setColour(kOutLine); g.strokePath(outP, PathStrokeType(2.f, PathStrokeType::curved, PathStrokeType::rounded));
+        }
+        paintTransferCurve(g, c);
+        // the bleed: the graph runs on behind the dials and fades gradually into the surface under them, so the
+        // dials sit in the graph and every trace stays quiet behind their names and values
+        {
+            const float f0 = G.dials.getY() - 56.f, f1 = G.dials.getY() + 34.f;
+            ColourGradient fade(c.surface.withAlpha(0.f), 0.f, f0, c.surface.withAlpha(0.86f), 0.f, f1, false);
+            fade.addColour(0.55, c.surface.withAlpha(0.55f));
+            g.setGradientFill(fade); g.fillRect(Rectangle<float>(x0, f0, x1 - x0, f1 - f0));
+            g.setColour(c.surface.withAlpha(0.86f)); g.fillRect(Rectangle<float>(x0, f1, x1 - x0, G.gb - f1 + 1.f));
         }
         // the three reference lines, each with a round handle at the right end and its name at the left
-        auto& st = proc.state();
         struct Ref { const char* id; const char* name; Colour col; bool dashed; };
         const Ref refs[3] = {{ids::ceiling, "CEILING", c.negative, true}, {ids::target, "TARGET", kTargetLine, false}, {ids::threshold, "THRESHOLD", kThrLine, true}};
+        const float labelLimit = G.dials.getY() - 16.f;  // the names stay above the dial row
         float labelY[3];
         for (int i = 0; i < 3; ++i) {
-            const float y = std::round(G.yOf(st.getRawParameterValue(refs[i].id)->load())) + 0.5f;
+            const float y = std::round(G.yOf(levelOf(refs[i].id))) + 0.5f;
             const bool hot = hover == refs[i].id || dragId == refs[i].id || emphasis == refs[i].id;
-            lineMark(g, Line<float>(x0, y, x1, y), refs[i].col, refs[i].dashed, hot ? 2.f : refs[i].dashed ? 1.f : 1.5f);
+            lineMark(g, Line<float>(x0, y, x1, y), i == 1 && !hot ? refs[i].col.withAlpha(0.7f) : refs[i].col, refs[i].dashed, hot ? 2.f : 1.f);
             const float hr = hot ? 5.5f : 4.5f;
-            g.setColour(c.ground); g.fillEllipse(x1 - 10.f - hr - 1.5f, y - hr - 1.5f, (hr + 1.5f) * 2.f, (hr + 1.5f) * 2.f);
+            g.setColour(c.surface); g.fillEllipse(x1 - 10.f - hr - 1.5f, y - hr - 1.5f, (hr + 1.5f) * 2.f, (hr + 1.5f) * 2.f);
             g.setColour(refs[i].col); g.fillEllipse(x1 - 10.f - hr, y - hr, hr * 2.f, hr * 2.f);
             labelY[i] = y - 15.f;
         }
         for (int i = 1; i < 3; ++i) labelY[i] = jmax(labelY[i], labelY[i - 1] + 14.f);  // never on top of each other
-        const Font lf = text(10.5f).withExtraKerningFactor(0.05f);
+        for (int i = 2; i >= 0; --i) labelY[i] = jmin(labelY[i], i == 2 ? labelLimit : labelY[i + 1] - 14.f);  // nor behind the dials
+        const Font lf = text(10.f).withExtraKerningFactor(0.06f);
         for (int i = 0; i < 3; ++i) {
-            const float v = st.getRawParameterValue(refs[i].id)->load();
-            const String nm = refs[i].name, fig = fmtDb(v);
-            const float nw = widthOf(lf, nm), fw = widthOf(num(10.5f), fig);
+            const float v = levelOf(refs[i].id);
+            const bool autoThr = refs[i].id == ids::threshold && proc.state().getRawParameterValue(ids::autoThreshold)->load() > 0.5f;
+            const String nm = autoThr ? String("AUTO THRESHOLD") : String(refs[i].name), fig = fmtDb(v);
+            const float nw = widthOf(lf, nm), fw = widthOf(num(10.f), fig);
             const auto r = Rectangle<float>(x0 + 12.f, labelY[i], nw + fw + 14.f, 13.f);
-            g.setColour(c.ground.withAlpha(0.85f)); g.fillRect(r);
+            g.setColour(c.surface.withAlpha(0.9f)); g.fillRect(r);
             g.setFont(lf); g.setColour(refs[i].col);
             g.drawText(nm, r.withTrimmedLeft(3.f), Justification::centredLeft);
-            g.setFont(num(10.5f)); g.setColour(c.secondary);
+            g.setFont(num(10.f)); g.setColour(c.secondary);
             g.drawText(fig, r.withTrimmedLeft(nw + 9.f), Justification::centredLeft);
         }
-        paintGainBand(g, c, X, n);
-        paintMeter(g, c, G.inBarX, in, "IN");
-        paintMeter(g, c, G.outBarX, out, "OUT");
-    }
-
-    // The gain band along the top: what Corridor did, moment by moment, as one red line. The middle is
-    // 0 dB; up is a boost, down a cut, on a scale as wide as the range.
-    template <typename XF>
-    void paintGainBand(Graphics& g, const Pal& c, XF X, int n) {
-        const float rng = proc.state().getRawParameterValue(ids::range)->load();
-        const float scale = jmax(6.f, std::ceil(rng / 6.f) * 6.f);
-        const float mid = std::round((G.lt + G.lb) * 0.5f), half = (G.lb - G.lt) * 0.5f;
-        auto gy = [&](float db) { return mid - jlimit(-1.f, 1.f, db / scale) * half; };
-        g.setColour(c.grid); g.fillRect(G.px0, mid, G.px1 - G.px0, 1.f);
-        g.setFont(num(10.5f)); g.setColour(c.muted);
-        g.drawText("+" + String(int(scale)), Rectangle<float>(G.px1 + 4.f, G.lt - 6.f, G.inBarX - G.px1 - 10.f, 12.f), Justification::centredRight);
-        g.drawText("0", Rectangle<float>(G.px1 + 4.f, mid - 6.f, G.inBarX - G.px1 - 10.f, 12.f), Justification::centredRight);
-        g.drawText(fmtDb(-scale, 0), Rectangle<float>(G.px1 + 4.f, G.lb - 6.f, G.inBarX - G.px1 - 10.f, 12.f), Justification::centredRight);
-        g.setFont(text(10.5f).withExtraKerningFactor(0.05f));
-        g.drawText("GAIN", Rectangle<float>(G.px0 + 15.f, G.lt - 6.f, 60.f, 12.f), Justification::centredLeft);
-        if (n < 2) return;
-        Path line;
-        for (int k = 0; k < n; ++k) {
-            const float y = gy(hist[size_t(k)].gain);
-            if (k == 0) line.startNewSubPath(X(k), y); else line.lineTo(X(k), y);
+        // the legend, at the right over the plot: each swatch is its mark
+        {
+            const Font gf = text(10.f);
+            const float ly = G.gt - 18.f;
+            float x = x1;
+            auto item = [&](const String& label, std::function<void(float)> mark) {
+                const float tw = widthOf(gf, label);
+                x -= tw; g.setFont(gf); g.setColour(c.muted); g.drawText(label, Rectangle<float>(x, ly - 6.f, tw + 2.f, 12.f), Justification::centredLeft);
+                x -= 20.f; mark(x); x -= 16.f;
+            };
+            item("Transfer", [&](float mx) { g.setColour(kCurve); g.fillRect(mx, ly - 1.f, 14.f, 2.f); });
+            item("Corridor", [&](float mx) { g.setColour(kTargetLine.withAlpha(0.16f)); g.fillRect(mx, ly - 4.f, 14.f, 8.f); g.setColour(kTargetLine); g.fillRect(mx, ly - 0.75f, 14.f, 1.5f); });
+            item("Input", [&](float mx) { g.setColour(Colours::white.withAlpha(0.07f)); g.fillRect(mx, ly - 4.f, 14.f, 8.f); g.setColour(c.inLine); g.fillRect(mx, ly - 4.f, 14.f, 1.f); });
+            item("Output", [&](float mx) { g.setColour(kOutLine); g.fillRect(mx, ly - 1.f, 14.f, 2.f); });
         }
-        g.setColour(kGainLine); g.strokePath(line, PathStrokeType(2.f, PathStrokeType::curved, PathStrokeType::rounded));
-        for (int k = 0; k < n; ++k)  // the limiter's catches: short marks under the line
-            if (const float lim = hist[size_t(k)].limiterDb; lim < -0.1f) g.fillRect(X(k), mid, 1.5f, jmax(2.f, gy(lim) - mid));
+        if (bypassed) {  // bypassed: the graph steps back, and says why
+            g.setColour(c.surface.withAlpha(0.65f)); g.fillRect(Rectangle<float>(x0, G.gt - 8.f, x1 - x0, G.gb - G.gt + 8.f));
+            g.setFont(text(12.5f)); g.setColour(c.negative);
+            g.drawText("Bypassed: the audio passes through unchanged", Rectangle<float>(x0, G.gt + 8.f, x1 - x0, 18.f), Justification::centred);
+        }
+        const float ceil = proc.state().getRawParameterValue(ids::ceiling)->load(), tgt = proc.state().getRawParameterValue(ids::target)->load();
+        paintMeter(g, c, G.inBarX, in, "IN", ceil, tgt);
+        paintMeter(g, c, G.outBarX, out, "OUT", ceil, tgt);
     }
 
-    // a meter: slim left and right bars on a dark track, in solid zones (olive up to -18 dBFS, yellow to -6,
-    // red above), a gold peak-hold tick, the peak in small figures over it (red once it clips)
-    void paintMeter(Graphics& g, const Pal& c, float bx, const MeterVals& m, const String& name) {
+    // The transfer curve, as a compressor draws it: input level across, output level up, on the graph's own dB
+    // scale, in a square at the left of the plot. Below the threshold Corridor leaves the level alone (the
+    // diagonal). Above it, quiet input is lifted by up to the Range, everything within the Range lands on the
+    // Target (the flat stretch), and loud input is pulled down by up to the Range; nothing passes the ceiling.
+    // The Knee is the arc where the curve leaves the diagonal: the correction eases in over that many dB above
+    // the threshold, as the engine does. A dashed upright marks the threshold.
+    void paintTransferCurve(Graphics& g, const Pal& c) {
+        auto& st = proc.state();
+        const float tgt = st.getRawParameterValue(ids::target)->load(), rng = st.getRawParameterValue(ids::range)->load();
+        const float thr = thresholdNow(), cei = st.getRawParameterValue(ids::ceiling)->load();
+        const float kn = st.getRawParameterValue(ids::knee)->load();
+        curveSide = jmin(G.gb - G.gt, (G.px1 - G.px0) * 0.45f);
+        const float xEdge = std::round(G.px0 + curveSide) + 0.5f;  // the panel's edge: 0 dB input
+        // the tab hangs off the panel's edge at the top (or off the plot's left edge when the panel is folded)
+        const float tabX = proc.showCurve ? xEdge : G.px0;
+        kneeTab = {tabX, G.gt + 2.f, 16.f, 66.f};
+        const bool hot = hover == ids::knee;
+        if (proc.showCurve) {
+            auto xIn = [&](float v) { return G.px0 + (1.f - jlimit(0.f, kDbRange, -v) / kDbRange) * curveSide; };
+            // a smooth clamp: the engine's gain stops hard at the range, the drawing rounds it so the curve flows
+            auto softClamp = [](float v, float lo, float hi) {
+                constexpr float k = 3.f;
+                auto smax = [&](float a, float b) { return 0.5f * (a + b + std::sqrt((a - b) * (a - b) + k * k)); };
+                auto smin = [&](float a, float b) { return 0.5f * (a + b - std::sqrt((a - b) * (a - b) + k * k)); };
+                return smin(smax(v, lo), hi);
+            };
+            auto outOf = [&](float L) {
+                const float kk = jmax(kn, 1.5f);  // even a hard knee is drawn as a small round bend
+                const float k = jlimit(0.f, 1.f, (L - thr + kk * 0.5f) / kk), w = k * k * (3.f - 2.f * k);
+                return jmin(L + w * softClamp(tgt - L, -rng, rng), cei);
+            };
+            Path curve;
+            bool first = true;
+            for (float L = -kDbRange; L <= 0.001f; L += 0.25f) {
+                const Point<float> pt(xIn(L), G.yOf(outOf(L)));
+                if (first) { curve.startNewSubPath(pt); first = false; } else curve.lineTo(pt);
+            }
+            // green through the knee and the lift, fading to grey once it has landed on the target
+            const float xg = xIn(jmax(thr + kn, tgt - rng));
+            ColourGradient cg(kCurve, xg, 0.f, c.secondary.withAlpha(0.75f), xg + jmax(40.f, curveSide * 0.22f), 0.f, false);
+            g.setGradientFill(cg);
+            g.strokePath(curve, PathStrokeType(2.f, PathStrokeType::curved, PathStrokeType::rounded));
+            // the threshold, a dashed upright; the panel's edge, a solid one
+            const float xt = std::round(xIn(thr)) + 0.5f;
+            lineMark(g, Line<float>(xt, G.gt, xt, G.gb), kThrLine.withAlpha(0.5f), true, 1.f);
+            g.setColour(Colour(0xff4a4b52)); g.fillRect(xEdge - 0.5f, G.gt, 1.f, G.gb - G.gt);
+        }
+        // the KNEE tab: a narrow panel off the edge with a slanted foot, its name running down it; click to fold
+        Path tab;
+        const auto t = kneeTab;
+        tab.startNewSubPath(t.getX(), t.getY());
+        tab.lineTo(t.getRight() - 3.f, t.getY());
+        tab.quadraticTo(t.getRight(), t.getY(), t.getRight(), t.getY() + 3.f);
+        tab.lineTo(t.getRight(), t.getBottom() - 12.f);
+        tab.lineTo(t.getX(), t.getBottom());
+        tab.closeSubPath();
+        g.setColour(hot ? c.hover : c.raised); g.fillPath(tab);
+        g.setColour(hot ? c.secondary : c.control); g.strokePath(tab, PathStrokeType(1.f));
+        {
+            Graphics::ScopedSaveState ss(g);
+            g.addTransform(AffineTransform::rotation(kPi * 0.5f, t.getCentreX(), t.getY() + 30.f));
+            const auto lr = Rectangle<float>(t.getCentreX() - 28.f, t.getY() + 30.f - 7.f, 56.f, 14.f);
+            g.setFont(text(10.f, true).withExtraKerningFactor(0.12f)); g.setColour(hot ? c.text : c.secondary);
+            g.drawText(String(CharPointer_UTF8(proc.showCurve ? "\xc2\xab " : "\xc2\xbb ")) + "KNEE", lr, Justification::centredLeft);
+        }
+    }
+
+    // a meter: slim left and right bars on a dark track, in solid zones set by the ceiling (olive, then orange in
+    // the last 6 dB under it, red past it), a gold tick at the target, a light peak-hold tick, and the peak in
+    // small figures over it (red once it clips)
+    void paintMeter(Graphics& g, const Pal& c, float bx, const MeterVals& m, const String& name, float ceil, float tgt) {
         const float top = G.gt, bot = G.gb;
         const bool clip = m.hold > -0.5f;
         const float pw = kBarW * 2.f + kBarGap;
-        g.setFont(num(9.5f)); g.setColour(clip ? c.negative : c.secondary);
+        g.setFont(num(10.f)); g.setColour(clip ? c.negative : c.secondary);
         g.drawText(m.hold > -kDbRange ? fmtDb(float(roundToInt(m.hold)), 1).upToFirstOccurrenceOf(".", false, false) : kMinusInf,
                    Rectangle<float>(bx - 8.f, top - 30.f, pw + 16.f, 12.f), Justification::centred, false);
-        g.setFont(text(9.5f)); g.setColour(c.muted);
+        g.setFont(text(10.f)); g.setColour(c.muted);
         g.drawText(name, Rectangle<float>(bx - 8.f, top - 18.f, pw + 16.f, 12.f), Justification::centred, false);
         const float pk[2] = {m.peakL, m.peakR};
+        const float yWarn = G.yOf(ceil - 6.f), yCeil = G.yOf(ceil);
         for (int ch = 0; ch < 2; ++ch) {
             const float x = bx + float(ch) * (kBarW + kBarGap);
             g.setColour(c.track); g.fillRect(x, top, kBarW, bot - top);
             if (pk[ch] > -kDbRange) {
                 const float v = jmin(0.f, pk[ch]);
-                const float t = G.yOf(v), y18 = G.yOf(-18.f), y6 = G.yOf(-6.f);
-                g.setColour(c.positive); g.fillRect(x, jmax(t, y18), kBarW, bot - jmax(t, y18));
-                if (v > -18.f) { g.setColour(c.warning); g.fillRect(x, jmax(t, y6), kBarW, y18 - jmax(t, y6)); }
-                if (v > -6.f) { g.setColour(c.negative); g.fillRect(x, t, kBarW, y6 - t); }
+                const float t = G.yOf(v);
+                g.setColour(kMeterSafe); g.fillRect(x, jmax(t, yWarn), kBarW, bot - jmax(t, yWarn));
+                if (v > ceil - 6.f) { g.setColour(kNearCeiling); g.fillRect(x, jmax(t, yCeil), kBarW, yWarn - jmax(t, yCeil)); }
+                if (v > ceil) { g.setColour(c.negative); g.fillRect(x, t, kBarW, yCeil - t); }
+                meterGloss(g, Rectangle<float>(x, t, kBarW, bot - t), true);
             }
-            if (m.hold > -kDbRange) { g.setColour(c.accent); g.fillRect(x, std::round(G.yOf(jmin(0.f, m.hold))) - 1.f, kBarW, 2.f); }
+            if (m.hold > -kDbRange) { g.setColour(c.text); g.fillRect(x, std::round(G.yOf(jmin(0.f, m.hold))) - 1.f, kBarW, 2.f); }
             g.setColour(clip ? c.negative : c.track); g.fillRect(x, top - 5.f, kBarW, 3.f);
         }
+        g.setColour(kTargetLine); g.fillRect(bx - 2.f, std::round(G.yOf(tgt)) - 0.5f, pw + 4.f, 1.5f);
     }
 
     // Compact: no graph. Horizontal In, Out and Gain meters run under the dials, on one dB scale.
@@ -886,24 +1040,27 @@ public:
         const float rowH = 7.f, gap = 8.f;
         float y = b.getY() + 6.f;
         auto label = [&](const String& s, float yy) {
-            g.setFont(text(10.f).withExtraKerningFactor(0.05f)); g.setColour(c.muted);
+            g.setFont(text(10.f).withExtraKerningFactor(0.06f)); g.setColour(c.muted);
             g.drawText(s, Rectangle<float>(lx, yy - 4.f, 36.f, rowH + 8.f), Justification::centredLeft);
         };
         auto peakText = [&](const MeterVals& m, float yy) {
             g.setFont(num(10.f)); g.setColour(m.hold > -0.5f ? c.negative : c.muted);
             g.drawText(m.hold > -kDbRange ? fmtDb(m.hold) : kMinusInf, Rectangle<float>(x1 + 6.f, yy - 4.f, 46.f, rowH + 8.f), Justification::centredRight);
         };
+        const float ceil = proc.state().getRawParameterValue(ids::ceiling)->load(), tgt = proc.state().getRawParameterValue(ids::target)->load();
         auto meterRow = [&](const MeterVals& m, const String& name) {
             label(name, y);
             g.setColour(c.track); g.fillRect(x0, y, x1 - x0, rowH);
             const float v = jmin(0.f, jmax(m.peakL, m.peakR));
             if (v > -kDbRange) {
-                const float t = xOf(v), x18 = xOf(-18.f), x6 = xOf(-6.f);
-                g.setColour(c.positive); g.fillRect(x0, y, jmin(t, x18) - x0, rowH);
-                if (v > -18.f) { g.setColour(c.warning); g.fillRect(x18, y, jmin(t, x6) - x18, rowH); }
-                if (v > -6.f) { g.setColour(c.negative); g.fillRect(x6, y, t - x6, rowH); }
+                const float t = xOf(v), xW = xOf(ceil - 6.f), xC = xOf(ceil);
+                g.setColour(kMeterSafe); g.fillRect(x0, y, jmin(t, xW) - x0, rowH);
+                if (v > ceil - 6.f) { g.setColour(kNearCeiling); g.fillRect(xW, y, jmin(t, xC) - xW, rowH); }
+                if (v > ceil) { g.setColour(c.negative); g.fillRect(xC, y, t - xC, rowH); }
+                meterGloss(g, Rectangle<float>(x0, y, t - x0, rowH), false);
             }
-            if (m.hold > -kDbRange) { g.setColour(c.accent); g.fillRect(std::round(xOf(jmin(0.f, m.hold))) - 1.f, y, 2.f, rowH); }
+            if (m.hold > -kDbRange) { g.setColour(c.text); g.fillRect(std::round(xOf(jmin(0.f, m.hold))) - 1.f, y, 2.f, rowH); }
+            g.setColour(kTargetLine); g.fillRect(std::round(xOf(tgt)) - 0.75f, y - 3.f, 1.5f, rowH + 6.f);
             peakText(m, y);
             y += rowH + gap;
         };
@@ -918,7 +1075,7 @@ public:
             g.setColour(c.muted); g.fillRect(mid, y - 2.f, 1.f, rowH + 4.f);
             g.setFont(num(10.f));
             g.drawText(fmtDb(gn, 1, true), Rectangle<float>(x1 + 6.f, y - 4.f, 46.f, rowH + 8.f), Justification::centredRight);
-            g.setFont(num(9.5f));
+            g.setFont(num(10.f));
             g.drawText(fmtDb(-scale, 0), Rectangle<float>(x0, y + rowH + 1.f, 40.f, 11.f), Justification::centredLeft);
             g.drawText("0", Rectangle<float>(mid - 20.f, y + rowH + 1.f, 40.f, 11.f), Justification::centred);
             g.drawText("+" + String(int(scale)), Rectangle<float>(x1 - 40.f, y + rowH + 1.f, 40.f, 11.f), Justification::centredRight);
@@ -940,26 +1097,44 @@ public:
     // drag the Target, Threshold and Ceiling lines; click a meter to clear its peak hold
     const char* hit(Point<float> p) const {
         if (G.compact || p.x < G.px0 || p.x > G.px1 || p.y < G.gt - 8.f || p.y > G.gb + 8.f) return nullptr;
+        if (kneeTab.expanded(3.f).contains(p)) return ids::knee;
         const char* best = nullptr; float bd = 8.f;
         for (const char* id : {ids::target, ids::threshold, ids::ceiling}) {
-            const float d = std::abs(G.yOf(proc.state().getRawParameterValue(id)->load()) - p.y);
+            const float d = std::abs(G.yOf(levelOf(id)) - p.y);
             if (d < bd) { bd = d; best = id; }
         }
         return best;
     }
     bool onMeter(Point<float> p) const {
         if (G.compact) return G.meterBand.contains(p);
-        return p.y >= G.gt - 32.f && p.y <= G.gb && p.x >= G.inBarX - 6.f && p.x <= G.outBarX + kBarW * 2.f + kBarGap + 6.f;
+        const float pw = kBarW * 2.f + kBarGap;
+        return p.y >= G.gt - 32.f && p.y <= G.gb && ((p.x >= G.inBarX - 6.f && p.x <= G.inBarX + pw + 6.f) || (p.x >= G.outBarX - 6.f && p.x <= G.outBarX + pw + 6.f));
     }
     void mouseMove(const MouseEvent& e) override {
         hover = hit(e.position);
-        setMouseCursor(hover ? MouseCursor::UpDownResizeCursor : onMeter(e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+        const bool meter = onMeter(e.position);
+        setTooltip(hover == ids::knee ? (proc.showCurve ? "Fold the transfer curve away. The Knee is set with the small arc under Threshold."
+                                                        : "Show the transfer curve and its knee")
+                   : hover == ids::target ? "Drag to set the Target"
+                   : hover == ids::threshold ? "Drag to set the Threshold"
+                   : hover == ids::ceiling ? "Drag to set the Ceiling"
+                   : meter ? "Peak meters. Click to clear the peak holds." : String());
+        setMouseCursor(hover == ids::knee ? MouseCursor::PointingHandCursor : hover ? MouseCursor::UpDownResizeCursor : onMeter(e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
     }
     void mouseExit(const MouseEvent&) override { hover = nullptr; }
     void mouseDown(const MouseEvent& e) override {
         if (onMeter(e.position)) { proc.core().resetPeakHolds(); return; }
+        if (hit(e.position) == ids::knee) { proc.showCurve = !proc.showCurve; repaint(); return; }  // fold or unfold the curve
         dragId = hit(e.position);
-        if (dragId) if (auto* p = proc.state().getParameter(dragId)) { proc.undo.beginNewTransaction(); p->beginChangeGesture(); mouseDrag(e); }
+        if (dragId) if (auto* p = proc.state().getParameter(dragId)) {
+            proc.undo.beginNewTransaction();
+            if (dragId == ids::threshold)  // setting the threshold by hand takes it off Auto
+                if (auto* a = proc.state().getParameter(ids::autoThreshold); a != nullptr && a->getValue() > 0.5f) {
+                    p->setValueNotifyingHost(p->convertTo0to1(thresholdNow()));
+                    a->beginChangeGesture(); a->setValueNotifyingHost(0.f); a->endChangeGesture();
+                }
+            p->beginChangeGesture(); mouseDrag(e);
+        }
     }
     void mouseDrag(const MouseEvent& e) override {
         if (dragId) if (auto* p = proc.state().getParameter(dragId)) p->setValueNotifyingHost(p->convertTo0to1(G.vOf(e.position.y)));
@@ -980,20 +1155,23 @@ private:
 class Readouts : public Component {
 public:
     explicit Readouts(const Pal*& p) : pal(p) { setInterceptsMouseClicks(false, false); }
-    float outLevel = -120.f, gain = 0.f;
-    bool peak = false;  // the levels are peaks (dBFS) rather than RMS
+    float outLevel = -120.f, gain = 0.f, fromTarget = 0.f;
+    bool peak = false;      // the levels are peaks (dBFS) rather than RMS
+    bool fromLive = false;  // there is a level to judge (not silence, Hold or bypass)
+    bool onTarget = false;  // the engine says the output is on target: the figure goes gold
     String latency;
     float rightInset = 40.f;  // room for the size menu
     void paint(Graphics& g) override {
         const Pal& c = *pal;
         const float w = float(getWidth()), h = float(getHeight());
         g.setColour(kBarFill); g.fillRect(0.f, 0.f, w, h);
-        g.setColour(c.rule); g.fillRect(0.f, 0.f, w, 1.f);
-        // right to left: latency, gain, output; each "Label:  value unit"
-        struct Item { String label, value, unit; };
-        const Item items[3] = {{"Latency", latency, " ms"},
+        // right to left: latency, gain, output, how far it is from the target; each "Label:  value unit"
+        struct Item { String label, value, unit; bool gold = false; };
+        const Item items[4] = {{"Latency", latency, " ms"},
                                {"Gain", fmtDb(gain, 1, true), " dB"},
-                               {"Out", outLevel > kSilent ? fmtDb(outLevel) : kDash, peak ? " dBFS" : " dB RMS"}};
+                               {"Out", outLevel > kSilent ? fmtDb(outLevel) : kDash, peak ? " dBFS" : " dB RMS"},
+                               {"From target", fromLive ? (std::abs(fromTarget) < 0.05f ? String("0.0") : fmtDb(fromTarget, 1, true)) : kDash,
+                                fromLive ? " dB" : "", onTarget}};
         const Font lf = text(11.5f), vf = num(11.5f);
         float x = w - rightInset;
         for (const auto& it : items) {
@@ -1002,7 +1180,7 @@ public:
             x -= uw;
             g.setFont(lf); g.setColour(c.muted); g.drawText(it.unit, Rectangle<float>(x, 0.f, uw + 2.f, h), Justification::centredLeft);
             x -= vw;
-            g.setFont(vf); g.setColour(c.text); g.drawText(it.value, Rectangle<float>(x, 0.f, vw + 2.f, h), Justification::centredLeft);
+            g.setFont(vf); g.setColour(it.gold ? kTargetLine : c.text); g.drawText(it.value, Rectangle<float>(x, 0.f, vw + 2.f, h), Justification::centredLeft);
             x -= lw;
             g.setFont(lf); g.setColour(c.muted); g.drawText(l, Rectangle<float>(x, 0.f, lw + 2.f, h), Justification::centredLeft);
             x -= 22.f;
@@ -1017,7 +1195,7 @@ private:
 class Header : public Component, public SettableTooltipClient {
 public:
     explicit Header(const Pal*& p) : pal(p) { setInterceptsMouseClicks(false, false); }
-    String status;
+    String status, statusShort;
     Colour dot;
     Rectangle<float> statusArea;
     void paint(Graphics& g) override {
@@ -1029,9 +1207,10 @@ public:
         g.setFont(text(15.f)); g.setColour(c.muted);
         g.drawText("Leveler", Rectangle<float>(46.f + widthOf(nf, "Corridor") + 5.f, 0.f, 80.f, kTopBar - 1.f), Justification::centredLeft);
         if (status.isNotEmpty() && statusArea.getWidth() > 60.f) {
+            const bool full = statusArea.getWidth() >= 300.f;
             g.setColour(dot); g.fillEllipse(statusArea.getX(), statusArea.getCentreY() - 3.f, 6.f, 6.f);
             g.setFont(text(12.5f)); g.setColour(c.secondary);
-            g.drawFittedText(status, statusArea.withTrimmedLeft(14.f).toNearestInt(), Justification::centredLeft, 2, 0.92f);
+            g.drawFittedText(full ? status : statusShort, statusArea.withTrimmedLeft(14.f).toNearestInt(), Justification::centredLeft, full ? 2 : 1, 0.92f);
         }
     }
 
@@ -1053,9 +1232,9 @@ public:
     void paint(Graphics& g) override {
         const Pal& c = *pal;
         floating(g, c, getLocalBounds().toFloat().reduced(8.f, 6.f).withTrimmedTop(-6.f).withTrimmedBottom(10.f).withTrimmedLeft(-8.f).withTrimmedRight(-8.f));
-        g.setFont(text(13.f, true)); g.setColour(c.text);
+        g.setFont(text(12.5f, true)); g.setColour(c.text);
         g.drawText("Getting started", Rectangle<int>(16, 12, getWidth() - 124, 18), Justification::centredLeft);
-        g.setFont(text(13.f)); g.setColour(c.secondary);
+        g.setFont(text(12.5f)); g.setColour(c.secondary);
         g.drawFittedText("Set Target where you want your voice. Then lower Threshold until the room noise sits below its dashed line.",
                          Rectangle<int>(16, 32, getWidth() - 124, 36), Justification::topLeft, 2, 1.f);
     }
@@ -1095,7 +1274,7 @@ public:
         const auto pr = panel();
         card(g, c, pr);
         const auto& t = proc.core().telemetry();
-        g.setFont(text(16.f, true)); g.setColour(c.text);
+        g.setFont(text(15.f, true)); g.setColour(c.text);
         g.drawText("Analyze and hold", Rectangle<float>(32.f, 14.f, 220.f, 22.f), Justification::centredLeft);
         // what is happening, in words; the key figure in ink
         struct ReadLine { String text; bool key; };
@@ -1115,13 +1294,13 @@ public:
         }
         float y = 92.f;
         for (const auto& l : lines) {
-            g.setFont(text(13.f, l.key)); g.setColour(l.key ? c.text : c.muted);
+            g.setFont(text(12.5f, l.key)); g.setColour(l.key ? c.text : c.muted);
             g.drawText(l.text, Rectangle<float>(32.f, y, 240.f, 16.f), Justification::centredLeft);
             y += 17.f;
         }
         // waveform: input peaks above the centre line, RMS below; the measured stretch in the accent
         const auto wr = Rectangle<float>(296.f, 14.f, pr.getRight() - 16.f - 296.f, pr.getBottom() - 14.f - 14.f);
-        g.setFont(text(12.f)); g.setColour(c.muted);
+        g.setFont(text(11.5f)); g.setColour(c.muted);
         g.drawText("Input, last 6 s", Rectangle<float>(wr.getX(), wr.getY(), 200.f, 16.f), Justification::centredLeft);
         g.drawText("Peak above the line, RMS below. Dashed: the threshold.", Rectangle<float>(wr.getRight() - 360.f, wr.getY(), 360.f, 16.f), Justification::centredRight);
         const auto plot = wr.withTrimmedTop(24.f);
@@ -1160,7 +1339,7 @@ public:
         close.setButtonText({});
         action.onClick = [this] { if (checker.known().valid()) checker.install(); else checker.check(true); };
         close.onClick = [this] { setVisible(false); };
-        link.setFont(text(13.f), false, Justification::centredLeft);
+        link.setFont(text(12.5f), false, Justification::centredLeft);
         addAndMakeVisible(link);
     }
     void refresh() {
@@ -1188,12 +1367,12 @@ public:
         drawMark(g, Rectangle<float>(24.f, 24.f, 20.f, 20.f), c);
         g.setColour(c.text); g.setFont(text(15.f, true));
         g.drawText("Corridor Leveler", Rectangle<float>(54.f, 20.f, 160.f, 28.f), Justification::centredLeft);
-        g.setFont(num(13.f)); g.setColour(c.muted);
+        g.setFont(num(12.5f)); g.setColour(c.muted);
         g.drawText(updates::currentVersion(), Rectangle<float>(54.f + widthOf(text(15.f, true), "Corridor Leveler") + 8.f, 20.f, 100.f, 28.f), Justification::centredLeft);
-        g.setFont(text(13.f)); g.setColour(c.text);
+        g.setFont(text(12.5f)); g.setColour(c.text);
         g.drawFittedText(checker.status(), Rectangle<int>(24, 58, getWidth() - 48, 36), Justification::topLeft, 2);
         const String msg = checker.message();
-        g.setColour(c.muted); g.setFont(text(12.f));
+        g.setColour(c.muted); g.setFont(text(11.5f));
         g.drawFittedText(msg.isNotEmpty() ? msg : "The check is a plain request to GitHub. Nothing about you or your computer is sent.",
                          Rectangle<int>(24, 96, getWidth() - 48, 32), Justification::topLeft, 2);
     }
@@ -1239,9 +1418,9 @@ public:
         const auto b = box().toFloat();
         floating(g, c, b);
         const auto r = checker.known();
-        g.setColour(c.text); g.setFont(text(18.f, true));
+        g.setColour(c.text); g.setFont(text(15.f, true));
         g.drawText("Version " + r.version + " is available", b.reduced(24.f).withHeight(28.f), Justification::centredLeft);
-        g.setFont(text(13.f)); g.setColour(c.secondary);
+        g.setFont(text(12.5f)); g.setColour(c.secondary);
         String body;
         if (checker.phase() == updates::Checker::Phase::Downloading)
             body = "Downloading " + String(int(checker.progress() * 100.f)) + "%. The installer opens when it's done.";
@@ -1290,10 +1469,11 @@ public:
           target(p, ids::target, "Target", [&p](double v) { return fmtDb(float(v)) + levelUnit(p); }, "data"),
           range(p, ids::range, "Range", [](double v) { return kPlusMinus + fmtDb(float(v)) + " dB"; }, ""),
           ceiling(p, ids::ceiling, "Ceiling", [](double v) { return fmtDb(float(v)) + " dBFS"; }, "ceil"),
+          knee(p, ids::knee, "Knee", [](double v) { return v < 0.05 ? String("Hard") : fmtDb(float(v), 1) + " dB"; }),
           rise(p, ids::rise, "Rise", [](double v) { return String(roundToInt(v)) + " ms"; }),
           fall(p, ids::fall, "Fall", [](double v) { return String(roundToInt(v)) + " ms"; }),
           trim(p, ids::trim, "Trim", [](double v) { return fmtDb(float(v), 1, true) + " dB"; }, true),
-          ab({"A", "B"}), tip(pal), drawer(p, pal), about(*checker, pal), prompt(*checker, pal) {
+          ab({"A", "B"}), rideTabs({"Ride", "Hold"}), tip(pal), drawer(p, pal), about(*checker, pal), prompt(*checker, pal) {
         look.pal = pal;
         look.apply();
         setLookAndFeel(&look);
@@ -1303,16 +1483,18 @@ public:
         addAndMakeVisible(readouts);
         addAndMakeVisible(header);
         for (auto* k : {&threshold, &response, &target, &range, &ceiling}) addAndMakeVisible(*k);
-        for (auto* m : {&rise, &fall, &trim}) addAndMakeVisible(*m);
+        for (auto* m : {&knee, &rise, &fall, &trim}) addAndMakeVisible(*m);
+        knee.slider.setTooltip("Knee: how gently the correction eases in above the threshold. Hard: all at once; 12 dB: it reaches full size 12 dB above the threshold.");
         rise.slider.setTooltip("Rise: how fast quiet passages are lifted");
         fall.slider.setTooltip("Fall: how fast loud passages are pulled down. A slow rise and a fast fall suit voice.");
         trim.slider.setTooltip("Output trim: a final change after the leveler, still under the ceiling");
-        // Ride / Hold: a pill in the dial row, between Response and Target
-        rideBtn.getProperties().set("kind", "control");
-        rideBtn.setTitle("Ride or Hold");
-        rideBtn.setTooltip("Ride: the gain follows the level continuously. Hold: analyze a section, then hold one fixed correction.");
-        rideBtn.onClick = [this] { setParam(ids::mode, proc.state().getRawParameterValue(ids::mode)->load() > 0.5f ? 0.f : 1.f); };
-        addAndMakeVisible(rideBtn);
+        // Ride / Hold: tabs in the top bar, beside A / B
+        rideTabs.setTitle("Ride or Hold");
+        rideTabs.setTooltip("Ride: the gain follows the level continuously. Hold: analyze a section, then hold one fixed correction.");
+        rideTabs.slotWidth = 50.f;
+        rideTabs.pal = [this]() -> const Pal& { return *pal; };
+        rideTabs.onSelect = [this](int i) { setParam(ids::mode, float(i)); };
+        addAndMakeVisible(rideTabs);
         // the bottom bar: label-and-value buttons at its left, the window-size menu at its end
         easeBtn.getProperties().set("kind", "bar");
         easeBtn.setTitle("Return to 0 dB in silence");
@@ -1329,6 +1511,21 @@ public:
         sizeBtn.setTitle("Window size"); sizeBtn.setTooltip("Window size: compact, small, medium or large");
         sizeBtn.onClick = [this] { showSizes(); };
         addAndMakeVisible(sizeBtn);
+        // Auto threshold: a small AUTO button at the Threshold dial's top left, gold while it is on
+        autoBtn.getProperties().set("kind", "chip");
+        autoBtn.setTitle("Auto threshold");
+        autoBtn.setTooltip("Auto threshold: listens to the room and keeps the threshold 10 dB above its noise floor. Turning the dial or dragging the line sets it by hand again.");
+        autoBtn.onClick = [this] { setParam(ids::autoThreshold, proc.state().getRawParameterValue(ids::autoThreshold)->load() > 0.5f ? 0.f : 1.f); };
+        addAndMakeVisible(autoBtn);
+        {   // turning the Threshold dial by hand takes it off Auto, starting from the value Auto had found
+            auto prev = threshold.slider.onDragStart;
+            threshold.slider.onDragStart = [this, prev] {
+                if (prev) prev();
+                if (proc.state().getRawParameterValue(ids::autoThreshold)->load() > 0.5f) {
+                    if (auto* a = proc.state().getParameter(ids::autoThreshold)) { a->beginChangeGesture(); a->setValueNotifyingHost(0.f); a->endChangeGesture(); }
+                }
+            };
+        }
 
         // top bar controls
         presetBtn.getProperties().set("trailing", "chevron-down");
@@ -1346,7 +1543,7 @@ public:
         undoBtn.onClick = [this] { proc.undo.undo(); };
         redoBtn.onClick = [this] { proc.undo.redo(); };
         bypassBtn.getProperties().set("kind", "control"); bypassBtn.getProperties().set("danger", true);
-        bypassBtn.setTitle("Bypass"); bypassBtn.setTooltip("Bypass (keeps the same latency, so nothing jumps)");
+        bypassBtn.setTitle("Bypass"); bypassBtn.setTooltip("Bypass (B). Keeps the same latency, so nothing jumps.");
         addAndMakeVisible(bypassBtn);
         bypassBtn.setClickingTogglesState(true);
         bypassBtn.onPress = [this] { proc.undo.beginNewTransaction(); };
@@ -1359,7 +1556,7 @@ public:
         addAndMakeVisible(aboutBtn);
         updateBtn.getProperties().set("icon", "download");
         updateBtn.getProperties().set("fontSize", 12.5);
-        updateBtn.onClick = [this] { if (checker->known().valid()) checker->install(); };
+        updateBtn.onClick = [this] { checker->showPrompt(); };  // asks first: Update or Ignore
         addChildComponent(updateBtn);
 
         // the one-time tip
@@ -1430,6 +1627,7 @@ public:
         if (mods.isCommandDown() && (code == 'Z' || code == 'z')) { mods.isShiftDown() ? proc.undo.redo() : proc.undo.undo(); return true; }
         if (mods.isCommandDown() && (code == 'Y' || code == 'y')) { proc.undo.redo(); return true; }
         if (!mods.isAnyModifierKeyDown() && (code == 'A' || code == 'a') && drawer.isVisible()) { drawer.analyze.triggerClick(); return true; }
+        if (!mods.isAnyModifierKeyDown() && (code == 'B' || code == 'b')) { setParam(ids::bypass, proc.state().getRawParameterValue(ids::bypass)->load() > 0.5f ? 0.f : 1.f); return true; }
         return false;
     }
 
@@ -1441,35 +1639,38 @@ public:
         geo.layout(float(W), float(H));
         scene.setBounds(0, 0, W, H);
         header.setBounds(0, 0, W, int(kTopBar));
-        // top bar, left to right: name (About), preset, A / B, undo, redo, the status sentence ... update, bypass
+        // top bar, left to right: name (About), preset, A / B, Ride / Hold, undo, redo, update, the status ... bypass
         aboutBtn.setBounds(12, 8, 160, 36);
-        const int presetW = W < 900 ? 140 : 172, abX = 196 + presetW + 24;
+        const bool narrow = W < 1000;
+        const int presetW = narrow ? 124 : 172, gap = narrow ? 16 : 24, abX = 196 + presetW + gap;
         presetBtn.setBounds(196, 11, presetW, 30);
-        ab.setBounds(abX, 0, 60, int(kTopBar));  // its bottom edge is the top bar's rule
-        undoBtn.setBounds(abX + 72, 11, 30, 30);
-        redoBtn.setBounds(abX + 106, 11, 30, 30);
-        const int statusX = abX + 160;
-        bypassBtn.setBounds(W - 16 - 100, 11, 100, 30);
-        int statusRight = bypassBtn.getX() - 16;
-        if (updateBtn.isVisible()) { updateBtn.setBounds(statusRight + 16 - 12 - 150, 11, 150, 30); statusRight = updateBtn.getX() - 16; }
-        header.statusArea = statusRight - statusX >= 220 ? Rectangle<float>(float(statusX), 6.f, float(statusRight - statusX), kTopBar - 13.f)
+        ab.setBounds(abX, 0, 60, int(kTopBar));        // their bottom edges are the top bar's rule
+        rideTabs.setBounds(abX + 64, 0, 104, int(kTopBar));
+        undoBtn.setBounds(abX + 176, 11, 30, 30);
+        redoBtn.setBounds(abX + 210, 11, 30, 30);
+        int statusX = abX + 256;
+        const int bypassW = narrow ? 88 : 100;
+        bypassBtn.setBounds(W - 16 - bypassW, 11, bypassW, 30);
+        const int statusRight = bypassBtn.getX() - 24;  // nothing crowds Bypass
+        if (updateBtn.isVisible()) { updateBtn.setBounds(statusX, 11, 150, 30); statusX += 162; }
+        header.statusArea = statusRight - statusX >= 110 ? Rectangle<float>(float(statusX), 6.f, float(statusRight - statusX), kTopBar - 13.f)
                                                          : Rectangle<float>();
-        // the dial row, on the lower part of the graph: Threshold, Response, the Ride / Hold pill, Target,
-        // Range, Ceiling, at one spacing, from the left; the small sliders under the dials they belong with
+        // the dial row: five dials gathered in the middle of the graph at one spacing (closer together on a narrow
+        // window). Under them, the small arcs that refine each one: Knee under Threshold (it softens the
+        // threshold), Rise under Response and Fall under Target (how fast it moves towards the target), Trim
+        // under Ceiling (the last step before it)
         const auto d = geo.dials;
-        constexpr int pillW = 84;
-        const int slot = jlimit(96, 150, int((d.getWidth() - pillW) / 5.f));
-        int x = int(d.getX());
-        const int dy = int(d.getY());
-        auto place = [&](Knob& k) { k.setBounds(x, dy, slot, Knob::kHeight); return x += slot, k.getX(); };
-        const int xThr = place(threshold), xResp = place(response);
-        rideBtn.setBounds(x + 6, dy + Knob::kDial / 2 - 13, pillW - 12, 26);
-        x += pillW;
-        place(target); place(range); const int xCeil = place(ceiling);
-        const int my = dy + Knob::kHeight + 2, mw = slot - 20;
-        rise.setBounds(xThr + 10, my, mw, 36);
-        fall.setBounds(xResp + 10, my, mw, 36);
-        trim.setBounds(xCeil + 10, my, mw, 36);
+        const int slot = jlimit(108, 120, int(d.getWidth() / 5.f)), dy = int(d.getY());  // Pro-C's spacing: about 118 px
+        int x = int(d.getCentreX()) - slot * 5 / 2;
+        auto place = [&](Knob& k) { k.setBounds(x, dy, slot, Knob::kHeight); x += slot; return k.getX(); };
+        const int xThr = place(threshold), xResp = place(response), xTgt = place(target);
+        autoBtn.setBounds(xThr + (slot - Knob::kDial) / 2 - 22, dy - 2, 40, 18);
+        place(range); const int xCeil = place(ceiling);
+        const int my = dy + Knob::kHeight + 2, mw = jmin(slot - 14, 100);
+        knee.setBounds(xThr + (slot - mw) / 2, my, mw, 36);
+        rise.setBounds(xResp + (slot - mw) / 2, my, mw, 36);
+        fall.setBounds(xTgt + (slot - mw) / 2, my, mw, 36);
+        trim.setBounds(xCeil + (slot - mw) / 2, my, mw, 36);
         // the bottom bar
         const auto b = geo.bar.toNearestInt();
         readouts.setBounds(b);
@@ -1500,6 +1701,12 @@ public:
         const float steered = t.levelValid.load() ? t.level.load() + (byp ? 0.f : t.gain.load()) : (pkMode ? t.outPk.load() : t.outRms.load());
         target.setLive(steered);
         threshold.setLive(t.inRms.load());
+        {
+            const bool autoOn = proc.state().getRawParameterValue(ids::autoThreshold)->load() > 0.5f;
+            autoBtn.setToggleState(autoOn, dontSendNotification);
+            threshold.slider.getProperties().set("auto", autoOn);
+            threshold.slider.getProperties().set("autoValue", t.threshold.load());
+        }
         const int det = pkMode ? 1 : 0;
         if (det != lastDetect) { target.repaint(); lastDetect = det; }  // its value shows the unit
         detectBtn.setButtonText(String("Target|") + (pkMode ? "Peak" : "RMS"));
@@ -1514,7 +1721,7 @@ public:
         presetBtn.setButtonText(proc.presetName + (proc.presetEdited() ? " (edited)" : ""));
         undoBtn.setEnabled(proc.undo.canUndo());
         redoBtn.setEnabled(proc.undo.canRedo());
-        rideBtn.setButtonText(holdMode ? "Hold" : "Ride");
+        rideTabs.setSelected(holdMode ? 1 : 0);
 
         if (holdMode != drawer.isVisible()) {
             drawer.setVisible(holdMode);
@@ -1532,6 +1739,24 @@ public:
         readouts.peak = pkMode;
         readouts.outLevel = out;
         readouts.gain = g;
+        {   // how far from the target (the bottom bar) and the short status, both from the engine's own state
+            const float tgt = proc.state().getRawParameterValue(ids::target)->load(), thr = proc.state().getRawParameterValue(ids::threshold)->load();
+            const bool active = !holdMode && !byp && t.inRms.load() >= thr && out > kSilent;
+            const float dist = out - tgt;
+            // the verdict comes from the engine's own state, so it always agrees with the status sentence
+            const auto st = corridor::State(t.state.load());
+            const bool onTarget = st == corridor::State::OnTarget;
+            const String way = st == corridor::State::Boosting ? "Lifting" : st == corridor::State::Cutting ? "Lowering"
+                             : st == corridor::State::Ceiling ? "Held by the ceiling" : st == corridor::State::Range ? "At the range"
+                             : st == corridor::State::Returning ? "Returning to 0 dB" : "Measuring";
+            readouts.fromLive = active;
+            readouts.fromTarget = dist;
+            readouts.onTarget = active && onTarget;
+            header.statusShort = byp ? String("Bypassed")
+                               : holdMode ? (t.holdValid.load() ? "Holding " + fmtDb(t.holdGain.load(), 1, true) + " dB" : String("Hold"))
+                               : !active ? String("Below threshold")
+                               : (onTarget ? String("On target") : way) + kDot + fmtDb(g, 1, true) + " dB";
+        }
         const double fs = dsp.sampleRate();
         readouts.latency = String(1000.0 * dsp.latencySamples() / fs, 1);
 
@@ -1549,11 +1774,11 @@ public:
         if (byp) return c.negative;
         if (holdMode) return c.text;
         switch (corridor::State(proc.core().telemetry().state.load())) {
-            case corridor::State::OnTarget: return c.positive;
+            case corridor::State::OnTarget: return c.accent;
             case corridor::State::Boosting:
-            case corridor::State::Cutting: return c.accent;
+            case corridor::State::Cutting: return c.secondary;
             case corridor::State::Ceiling: return c.negative;
-            case corridor::State::Range: return c.warning;
+            case corridor::State::Range: return kNearCeiling;
             case corridor::State::Returning: return c.secondary;
             case corridor::State::Waiting:
             case corridor::State::Held:
@@ -1614,10 +1839,10 @@ private:
     Readouts readouts;
     Header header;
     Knob threshold, response, target, range, ceiling;
-    MiniArc rise, fall, trim;
-    Tabs ab;
-    PlainButton presetBtn{"Default"}, undoBtn{"Undo"}, redoBtn{"Redo"}, bypassBtn{"Bypass"}, rideBtn{"Ride"};
-    PlainButton easeBtn{"Return to 0 dB in silence|Off"}, detectBtn{"Target|RMS"}, sizeBtn{""};
+    MiniArc knee, rise, fall, trim;
+    Tabs ab, rideTabs;
+    PlainButton presetBtn{"Default"}, undoBtn{"Undo"}, redoBtn{"Redo"}, bypassBtn{"Bypass"};
+    PlainButton easeBtn{"Return to 0 dB in silence|Off"}, detectBtn{"Target|RMS"}, sizeBtn{""}, autoBtn{"AUTO"};
     int lastDetect = -1;
     PlainButton aboutBtn{""}, updateBtn{"Update"};
     Tip tip;

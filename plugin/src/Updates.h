@@ -53,6 +53,7 @@ public:
     void install();
     void ignoreKnown();
     void dismissPrompt() { prompt = false; sendChangeMessage(); }
+    void showPrompt() { if (known().valid()) { prompt = true; sendChangeMessage(); } }  // the Update button asks first
     // Test hook: pretend a check found this release (used by the window snapshots).
     void setKnownForTest(const Release& r, bool showPrompt) {
         { std::lock_guard<std::mutex> g(lock); update = r; statusText = "Corridor Leveler " + r.version + " is available. You have " + currentVersion() + "."; }
