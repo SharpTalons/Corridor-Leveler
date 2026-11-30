@@ -24,7 +24,7 @@ public:
     static constexpr int designW = 1120, designH = 630;
     static constexpr int drawerH = 166;  // the analysis panel that opens under the window in Hold mode
     static constexpr int minW = 760, maxW = 2560;  // every control fits from 760 px wide
-    static constexpr int minH = 330, maxH = 1600;  // 330: the compact layout
+    static constexpr int minH = 356, maxH = 1600;  // 356: the compact layout
     void refreshNow() { timerCallback(); }  // used by the snapshot test
 
 private:

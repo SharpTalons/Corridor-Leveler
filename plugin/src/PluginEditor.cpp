@@ -43,8 +43,8 @@ constexpr int kWaveEntries = 300;   // 6 s in the analysis panel
 // Below kCompactBelow px of height there is no graph: the dial row sits under the top bar and horizontal
 // In, Out and Gain meters run under it.
 constexpr float kTopBar = 52.f, kBottomBar = 28.f;
-constexpr float kDialRowH = 150.f;  // dials (112) and the small sliders under them (38)
-constexpr int kCompactBelow = 460, kCompactH = 330;
+constexpr float kDialRowH = 176.f;  // dials (138) and the small sliders under them (38)
+constexpr int kCompactBelow = 460, kCompactH = 356;
 constexpr float kDbRange = 80.f;
 constexpr float kBarW = 6.f, kBarGap = 2.f;
 struct Geo {
@@ -417,6 +417,14 @@ public:
             if (b.hasKeyboardFocus(false)) { g.setColour(c.text); g.drawRoundedRectangle(t.expanded(3.f), 12.f, 1.5f); }
             return;
         }
+        if (kind == "chip") {
+            const auto pill = r.reduced(0.5f);
+            g.setColour(over || down ? c.hover : c.raised); g.fillRoundedRectangle(pill, pill.getHeight() * 0.5f);
+            g.setColour(on ? c.accent.withAlpha(0.85f) : over ? c.secondary : c.control);
+            g.drawRoundedRectangle(pill, pill.getHeight() * 0.5f, 1.f);
+            if (b.hasKeyboardFocus(false)) { g.setColour(c.text); g.drawRoundedRectangle(pill.expanded(2.f), pill.getHeight() * 0.5f + 2.f, 1.f); }
+            return;
+        }
         if (kind == "bar") {
             if (over || down) { g.setColour(c.hover); g.fillRoundedRectangle(r.reduced(0.f, 3.f), 3.f); }
             if (b.hasKeyboardFocus(false)) { g.setColour(c.text); g.drawRoundedRectangle(r.reduced(0.f, 3.f), 3.f, 1.f); }
@@ -456,6 +464,12 @@ public:
         const Pal& c = p();
         const String kind = b.getProperties().getWithDefault("kind", "control");
         if (kind == "switch") return;  // its label is drawn by the panel
+        if (kind == "chip") {  // the word, gold when on
+            g.setFont(text(10.f).withExtraKerningFactor(0.08f));
+            g.setColour(b.getToggleState() ? c.accent : over ? c.text : c.secondary);
+            g.drawText(b.getButtonText(), b.getLocalBounds().toFloat(), Justification::centred);
+            return;
+        }
         if (kind == "bar") {  // "Label|value": the label in grey, the value lighter (gold when on)
             const auto parts = StringArray::fromTokens(b.getButtonText(), "|", "");
             const Font lf = text(11.5f), vf = text(11.5f);
@@ -627,7 +641,8 @@ public:
     void setLive(float db) { slider.getProperties().set("live", db); }
 
     // the dial on top, then its name in small grey capitals (led by the mark of the line it moves), then the value
-    static constexpr int kDial = 72, kDialTop = 0, kNameTop = 76, kValueTop = 92, kHeight = 112;
+    // sized as Pro-C sizes its main dials: an 80 px disc (the dial box adds room for the outer arc)
+    static constexpr int kDial = 98, kDialTop = 0, kNameTop = 102, kValueTop = 118, kHeight = 138;
     void resized() override {
         slider.setBounds((getWidth() - kDial) / 2, kDialTop, kDial, kDial);
         editor.setBounds((getWidth() - 104) / 2, kValueTop - 2, 104, 22);
@@ -641,29 +656,22 @@ public:
         const bool hot = slider.isMouseOverOrDragging() || isEditing();
         const Font tf = text(10.f).withExtraKerningFactor(0.06f);
         const var autoVar = slider.getProperties()["auto"];
-        const bool hasAuto = !autoVar.isVoid(), autoOn = hasAuto && bool(autoVar);
-        const String autoWord = hasAuto ? String("AUTO ") : String();
+        const bool autoOn = !autoVar.isVoid() && bool(autoVar);  // Threshold on Auto: the value shown is the auto one
         const String name = title.toUpperCase();
-        const float aw = widthOf(tf, autoWord);
         const bool hasMark = role.isNotEmpty();
-        const float tw = widthOf(tf, name) + (hasMark ? 18.f : 0.f) + aw;
+        const float tw = widthOf(tf, name) + (hasMark ? 18.f : 0.f);
         float tx = cx - tw * 0.5f;
         const float ny = float(kNameTop) + 8.f;
         if (hasMark) tx += 18.f;
         const String val = autoOn ? fmtDb(float(double(slider.getProperties()["autoValue"]))) + " dB" : slider.getTextFromValue(slider.getValue());
         if (hasMark) lineMark(g, Line<float>(tx - 18.f, ny, tx - 7.f, ny), look->roleColour(role), role != "data", 1.5f);
-        if (hasAuto) {  // AUTO, lit gold while the threshold follows the noise floor
-            g.setFont(tf); g.setColour(autoOn ? c.accent : c.muted);
-            g.drawText(autoWord, Rectangle<float>(tx, float(kNameTop), aw + 2.f, 16.f), Justification::centredLeft);
-            tx += aw;
-        }
         g.setFont(tf); g.setColour(hot ? c.text : c.secondary);
         g.drawText(name, Rectangle<float>(tx, float(kNameTop), tw, 16.f), Justification::centredLeft);
         if (endLabels.first.isNotEmpty()) {  // which way is which: the start of the sweep is fast, the end slow
             const float dy = float(kDialTop) + float(kDial) - 4.f, half = float(kDial) * 0.5f;
             g.setFont(text(10.f)); g.setColour(c.muted);
-            g.drawText(endLabels.first, Rectangle<float>(cx - half - 26.f, dy - 6.f, 36.f, 12.f), Justification::centredRight);
-            g.drawText(endLabels.second, Rectangle<float>(cx + half - 10.f, dy - 6.f, 36.f, 12.f), Justification::centredLeft);
+            g.drawText(endLabels.first, Rectangle<float>(cx - half + 2.f, dy - 6.f, 34.f, 12.f), Justification::centredLeft);
+            g.drawText(endLabels.second, Rectangle<float>(cx + half - 36.f, dy - 6.f, 34.f, 12.f), Justification::centredRight);
         }
         if (!isEditing())
             drawFigure(g, val, Rectangle<float>(0.f, float(kValueTop), w, 16.f), Justification::centred, 11.5f,
@@ -1502,8 +1510,8 @@ public:
         sizeBtn.setTitle("Window size"); sizeBtn.setTooltip("Window size: compact, small, medium or large");
         sizeBtn.onClick = [this] { showSizes(); };
         addAndMakeVisible(sizeBtn);
-        // Auto threshold: the small ear at the Threshold dial's top left, as on Pro-C
-        autoBtn.getProperties().set("kind", "icon"); autoBtn.getProperties().set("icon", "ear"); autoBtn.getProperties().set("goldOn", true);
+        // Auto threshold: a small AUTO button at the Threshold dial's top left, gold while it is on
+        autoBtn.getProperties().set("kind", "chip");
         autoBtn.setTitle("Auto threshold");
         autoBtn.setTooltip("Auto threshold: listens to the room and keeps the threshold 10 dB above its noise floor. Turning the dial or dragging the line sets it by hand again.");
         autoBtn.onClick = [this] { setParam(ids::autoThreshold, proc.state().getRawParameterValue(ids::autoThreshold)->load() > 0.5f ? 0.f : 1.f); };
@@ -1651,13 +1659,13 @@ public:
         // threshold), Rise under Response and Fall under Target (how fast it moves towards the target), Trim
         // under Ceiling (the last step before it)
         const auto d = geo.dials;
-        const int slot = jlimit(100, 136, int(d.getWidth() / 5.f)), dy = int(d.getY());
+        const int slot = jlimit(108, 120, int(d.getWidth() / 5.f)), dy = int(d.getY());  // Pro-C's spacing: about 118 px
         int x = int(d.getCentreX()) - slot * 5 / 2;
         auto place = [&](Knob& k) { k.setBounds(x, dy, slot, Knob::kHeight); x += slot; return k.getX(); };
         const int xThr = place(threshold), xResp = place(response), xTgt = place(target);
-        autoBtn.setBounds(xThr + (slot - Knob::kDial) / 2 - 10, dy - 6, 22, 22);
+        autoBtn.setBounds(xThr + (slot - Knob::kDial) / 2 - 22, dy - 2, 40, 18);
         place(range); const int xCeil = place(ceiling);
-        const int my = dy + Knob::kHeight + 2, mw = jmin(slot - 12, 150);
+        const int my = dy + Knob::kHeight + 2, mw = jmin(slot - 14, 100);
         knee.setBounds(xThr + (slot - mw) / 2, my, mw, 36);
         rise.setBounds(xResp + (slot - mw) / 2, my, mw, 36);
         fall.setBounds(xTgt + (slot - mw) / 2, my, mw, 36);
@@ -1833,7 +1841,7 @@ private:
     MiniArc knee, rise, fall, trim;
     Tabs ab, rideTabs;
     PlainButton presetBtn{"Default"}, undoBtn{"Undo"}, redoBtn{"Redo"}, bypassBtn{"Bypass"};
-    PlainButton easeBtn{"Return to 0 dB in silence|Off"}, detectBtn{"Target|RMS"}, sizeBtn{""}, autoBtn{""};
+    PlainButton easeBtn{"Return to 0 dB in silence|Off"}, detectBtn{"Target|RMS"}, sizeBtn{""}, autoBtn{"AUTO"};
     int lastDetect = -1;
     PlainButton aboutBtn{""}, updateBtn{"Update"};
     Tip tip;

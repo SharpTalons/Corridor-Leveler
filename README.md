@@ -22,9 +22,9 @@ Both run the same engine (`core/`). Mono and stereo, at whatever sample rate the
   press **Lock** (or it locks after 20 s). One fixed correction is then held. Analyze / Lock is also a host
   parameter, so a hotkey, Stream Deck or MIDI button can press it: each press analyzes, the next locks.
 - **Threshold** (dB RMS, −70 to 0): below this it stops adjusting, so silence, breaths and noise never trigger a boost.
-- **Auto threshold** (the small headphone button at the Threshold dial's top left; off by default): Corridor listens
+- **Auto threshold** (the small **AUTO** button at the Threshold dial's top left; off by default): Corridor listens
   to the room, measures its noise floor from the quietest moments between words, and keeps the threshold 10 dB above
-  it (never below −70 or above −24). **AUTO** lights up gold beside the dial's name, and the threshold line, corridor
+  it (never below −70 or above −24). The AUTO button lights gold while it is on, and the threshold line, corridor
   and curve follow the value it sets. Turning the dial or dragging the line sets the threshold by hand again.
 - **Knee** (dB, 0 to 24, the small arc under Threshold; 6 by default): how gently the correction eases in above the
   threshold. At 0 (Hard) it starts all at once; at 12 it reaches full size 12 dB above the threshold, so quiet sound
@@ -70,7 +70,7 @@ dashed) lines each have a round handle like the Target's; drag them to set them.
 sits at the left edge and the Out meter at the right, with the one dB scale beside it: slim glossy bars in green,
 yellow in the last 6 dB under the ceiling and red past it, with a gold tick at the target and a light peak-hold
 tick; click them to clear the holds. The five dials sit gathered in the middle of the lower
-part of the graph, drawn as Pro-C draws them: a disc lit from above (lighter at the top, darker below), a bevelled
+part of the graph, at Pro-C's sizes (an 80 px disc, about 120 px apart), drawn as Pro-C draws them: a disc lit from above (lighter at the top, darker below), a bevelled
 rim, a dark ring and a soft shadow, with the value as a gold arc and a gold dot; on Threshold a green-to-yellow outer
 arc shows the live input level. Under them are the small arcs that refine them
 underneath: Knee under Threshold, Rise under Response, Fall under Target and Trim under Ceiling. On the left of the

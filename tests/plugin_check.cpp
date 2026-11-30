@@ -159,7 +159,7 @@ static void snapshots(const File& dir) {
     // (below 460 px of height it is compact: no graph, horizontal meters under the dials)
     struct Shot { int w, h; const char* name; };
     const Shot shots[] = {{1120, 630, "window-1120.png"}, {1600, 900, "window-1600.png"}, {860, 540, "window-860.png"},
-                          {1120, 330, "window-compact.png"}};
+                          {1120, 356, "window-compact.png"}};
     for (auto [w, h, name] : shots) {
         proc.editorWidth = w; proc.editorHeight = h;
         std::unique_ptr<AudioProcessorEditor> ed(proc.createEditor());
