@@ -8,7 +8,8 @@
 
 namespace ids {
 inline constexpr const char* threshold = "threshold";
-inline constexpr const char* knee = "knee";            // dB above the threshold over which the correction eases in
+inline constexpr const char* knee = "knee";
+inline constexpr const char* autoThreshold = "autoThreshold";  // the threshold follows the room's noise floor            // dB above the threshold over which the correction eases in
 inline constexpr const char* target = "target";
 inline constexpr const char* response = "responseMs";  // ms (10..3000); a new ID, because the old 0..100 scale meant something else
 inline constexpr const char* rise = "riseMs";
@@ -84,6 +85,7 @@ private:
     juce::AudioParameterBool* bypassParam = nullptr;
     std::atomic<float>* pThreshold = nullptr;
     std::atomic<float>* pKnee = nullptr;
+    std::atomic<float>* pAutoThr = nullptr;
     std::atomic<float>* pTarget = nullptr;
     std::atomic<float>* pResponse = nullptr;
     std::atomic<float>* pRange = nullptr;

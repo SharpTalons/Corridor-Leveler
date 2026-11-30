@@ -11,6 +11,7 @@ CorridorAudioProcessor::CorridorAudioProcessor()
       apvts(*this, &undo, "CorridorLeveler", createLayout()) {
     pThreshold = apvts.getRawParameterValue(ids::threshold);
     pKnee = apvts.getRawParameterValue(ids::knee);
+    pAutoThr = apvts.getRawParameterValue(ids::autoThreshold);
     pTarget = apvts.getRawParameterValue(ids::target);
     pResponse = apvts.getRawParameterValue(ids::response);
     pRange = apvts.getRawParameterValue(ids::range);
@@ -35,6 +36,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CorridorAudioProcessor::crea
             [dec](float v, int) { return String(v, dec); });
     };
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{ids::threshold, 1}, "Threshold", NormalisableRange<float>(-70.f, 0.f, 0.5f), -48.f, db("dB RMS", 1)));
+    l.add(std::make_unique<AudioParameterBool>(ParameterID{ids::autoThreshold, 1}, "Auto threshold", false));
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{ids::knee, 1}, "Knee", NormalisableRange<float>(0.f, 24.f, 0.5f), 6.f, db("dB", 1)));
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{ids::target, 1}, "Target", NormalisableRange<float>(-40.f, -3.f, 0.5f), -18.f, db("dB", 1)));
     l.add(std::make_unique<AudioParameterChoice>(ParameterID{ids::detect, 1}, "Target measures", StringArray{"RMS", "Peak"}, 0));
@@ -80,6 +82,7 @@ void CorridorAudioProcessor::run(juce::AudioBuffer<float>& buffer, bool forceByp
     corridor::Params p;
     p.threshold = pThreshold->load();
     p.knee = pKnee->load();
+    p.autoThreshold = pAutoThr->load() > 0.5f;
     p.target = pTarget->load();
     p.peakDetect = pDetect->load() > 0.5f;
     p.responseMs = pResponse->load();

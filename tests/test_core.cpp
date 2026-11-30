@@ -116,6 +116,20 @@ static void testKnee() {
     CHECK(std::fabs(past - hard) < 0.5f, "past a 3 dB knee the correction is full: %.2f vs %.2f", past, hard);
 }
 
+static void testAutoThreshold() {
+    std::printf("auto threshold sits above the room's noise floor\n");
+    const double fs = 48000; Processor p; p.prepare(fs, 2);
+    Params pr; pr.target = -20; pr.threshold = -30; pr.autoThreshold = true; pr.easeInSilence = false; p.setParams(pr);
+    // speech-like bursts at -30 over a -62 dB room: the floor is found between them
+    auto talk = [](double t, int) { const double env = std::fmod(t, 0.5) < 0.3 ? 1.0 : 0.0;
+        return float((env * lin(-30.f) + lin(-62.f)) * std::sqrt(2.0) * std::sin(2.0 * 3.14159265 * 220.0 * t)); };
+    run(p, fs, 12.0, talk);
+    const float floor = p.telemetry().noiseFloor.load(), thr = p.telemetry().threshold.load();
+    CHECK(std::fabs(floor + 62.f) < 3.f, "noise floor %.1f (room is -62)", floor);
+    CHECK(std::fabs(thr - (floor + kAutoMargin)) < 0.01f, "threshold %.1f should be floor + %.0f", thr, kAutoMargin);
+    CHECK(p.telemetry().gain.load() > 6.f, "the -30 dB speech above the auto threshold is lifted (gain %.2f)", p.telemetry().gain.load());
+}
+
 static void testEaseInSilence() {
     std::printf("ease option: gain glides back to 0 dB in long silence\n");
     const double fs = 48000; Processor p; p.prepare(fs, 2);
@@ -343,6 +357,7 @@ int main() {
     testEaseInSilence();
     testRange();
     testKnee();
+    testAutoThreshold();
     testCeiling();
     testBypass();
     testHoldAnalyze();
