@@ -117,6 +117,7 @@ void meterGloss(Graphics& g, Rectangle<float> r, bool vertical) {
     g.setGradientFill(gl); g.fillRect(r);
 }
 const Colour kTopFill(0xff0d0e10), kBarFill(0xff0d0e10);
+const Colour kCurve(0xff9cc23a);  // the transfer curve, in the analyzer's green
 
 // ---------------------------------------------------------------- type: Inter Tabular, Regular and SemiBold
 // Mostly regular weight; SemiBold for names, titles and the chosen option.
@@ -302,7 +303,8 @@ public:
         return role == "data" ? c.accent : role == "thr" ? kThrLine : role == "ceil" ? c.negative : c.muted;
     }
 
-    // A dial in the analyzer style: a matte disc one lightness step above the graph, edged by a thin rim. The
+    // A dial in the analyzer style: a matte disc one lightness step above the graph, edged by a thin rim, with a
+    // soft shadow under it (deeper under the Target) so it sits above the graph. The
     // value is a light arc just inside the rim (no track behind it) and a dot near the edge is the pointer;
     // the Target's arc and dot are gold, the screen's one data hue. Threshold and Target add a thin grey outer arc for the live level (the input on Threshold,
     // the output on Target). Keyboard focus brightens the disc's own rim.
@@ -313,6 +315,11 @@ public:
         const float ang = a0 + pos * (a1 - a0);
         const String role = s.getProperties().getWithDefault("role", "");
         const bool hot = s.isMouseOverOrDragging();
+        {   // depth: a soft shadow under the disc, offset down, a little deeper under the Target
+            Path disc; disc.addEllipse(cx - r, cy - r, r * 2.f, r * 2.f);
+            const bool main = role == "data";
+            DropShadow(Colours::black.withAlpha(main ? 0.75f : 0.6f), main ? 16 : 12, {0, main ? 6 : 4}).drawForPath(g, disc);
+        }
         auto arc = [&](float rad, float from, float to, float thick, Colour col) {
             Path a; a.addCentredArc(cx, cy, rad, rad, 0.f, from, to, true);
             g.setColour(col); g.strokePath(a, PathStrokeType(thick, PathStrokeType::curved, PathStrokeType::butt));
@@ -826,6 +833,7 @@ public:
             g.setColour(c.inLine); g.strokePath(inP, PathStrokeType(1.f, PathStrokeType::curved));
             g.setColour(kOutLine); g.strokePath(outP, PathStrokeType(2.f, PathStrokeType::curved, PathStrokeType::rounded));
         }
+        paintTransferCurve(g, c);
         // the bleed: the graph runs on behind the dials and fades gradually into the surface under them, so the
         // dials sit in the graph and every trace stays quiet behind their names and values
         {
@@ -875,6 +883,7 @@ public:
                 x -= tw; g.setFont(gf); g.setColour(c.muted); g.drawText(label, Rectangle<float>(x, ly - 6.f, tw + 2.f, 12.f), Justification::centredLeft);
                 x -= 20.f; mark(x); x -= 16.f;
             };
+            item("Transfer", [&](float mx) { g.setColour(kCurve); g.fillRect(mx, ly - 1.f, 14.f, 2.f); });
             item("Corridor", [&](float mx) { g.setColour(kTargetLine.withAlpha(0.16f)); g.fillRect(mx, ly - 4.f, 14.f, 8.f); g.setColour(kTargetLine); g.fillRect(mx, ly - 0.75f, 14.f, 1.5f); });
             item("Input", [&](float mx) { g.setColour(Colours::white.withAlpha(0.07f)); g.fillRect(mx, ly - 4.f, 14.f, 8.f); g.setColour(c.inLine); g.fillRect(mx, ly - 4.f, 14.f, 1.f); });
             item("Output", [&](float mx) { g.setColour(kOutLine); g.fillRect(mx, ly - 1.f, 14.f, 2.f); });
@@ -887,6 +896,36 @@ public:
         const float ceil = proc.state().getRawParameterValue(ids::ceiling)->load(), tgt = proc.state().getRawParameterValue(ids::target)->load();
         paintMeter(g, c, G.inBarX, in, "IN", ceil, tgt);
         paintMeter(g, c, G.outBarX, out, "OUT", ceil, tgt);
+    }
+
+    // The transfer curve, as a compressor draws it: input level across, output level up, on the graph's own dB
+    // scale, in a square at the left of the plot. Below the threshold Corridor leaves the level alone (the
+    // diagonal). Above it, quiet input is lifted by up to the Range, everything within the Range lands on the
+    // Target (the flat stretch), and loud input is pulled down by up to the Range; nothing passes the ceiling.
+    // The Knee is the arc where the curve leaves the diagonal: the correction eases in over that many dB above
+    // the threshold, as the engine does. A dashed upright marks the threshold.
+    void paintTransferCurve(Graphics& g, const Pal& c) {
+        auto& st = proc.state();
+        const float tgt = st.getRawParameterValue(ids::target)->load(), rng = st.getRawParameterValue(ids::range)->load();
+        const float thr = st.getRawParameterValue(ids::threshold)->load(), cei = st.getRawParameterValue(ids::ceiling)->load();
+        const float kn = st.getRawParameterValue(ids::knee)->load();
+        const float side = jmin(G.gb - G.gt, (G.px1 - G.px0) * 0.45f);
+        auto xIn = [&](float v) { return G.px0 + (1.f - jlimit(0.f, kDbRange, -v) / kDbRange) * side; };
+        auto out = [&](float L) {
+            if (L < thr) return L;
+            float w = 1.f;
+            if (kn > 0.f) { const float k = jlimit(0.f, 1.f, (L - thr) / kn); w = k * k * (3.f - 2.f * k); }
+            return jmin(L + w * jlimit(-rng, rng, tgt - L), cei);
+        };
+        Path curve;
+        for (float L = -kDbRange; L <= 0.001f; L += 0.25f) {
+            const float x = xIn(L), y = G.yOf(out(L));
+            if (L == -kDbRange) curve.startNewSubPath(x, y); else curve.lineTo(x, y);
+        }
+        g.setColour(kCurve); g.strokePath(curve, PathStrokeType(2.f, PathStrokeType::curved, PathStrokeType::rounded));
+        // the threshold upright, dashed, from the top of the plot to its foot
+        const float xt = std::round(xIn(thr)) + 0.5f;
+        lineMark(g, Line<float>(xt, G.gt, xt, G.gb), kThrLine.withAlpha(0.55f), true, 1.f);
     }
 
     // The gain band along the top: what Corridor did, moment by moment, as one red line. The middle is
@@ -1377,6 +1416,7 @@ public:
           target(p, ids::target, "Target", [&p](double v) { return fmtDb(float(v)) + levelUnit(p); }, "data"),
           range(p, ids::range, "Range", [](double v) { return kPlusMinus + fmtDb(float(v)) + " dB"; }, ""),
           ceiling(p, ids::ceiling, "Ceiling", [](double v) { return fmtDb(float(v)) + " dBFS"; }, "ceil"),
+          knee(p, ids::knee, "Knee", [](double v) { return v < 0.05 ? String("Hard") : fmtDb(float(v), 1) + " dB"; }),
           rise(p, ids::rise, "Rise", [](double v) { return String(roundToInt(v)) + " ms"; }),
           fall(p, ids::fall, "Fall", [](double v) { return String(roundToInt(v)) + " ms"; }),
           trim(p, ids::trim, "Trim", [](double v) { return fmtDb(float(v), 1, true) + " dB"; }, true),
@@ -1390,7 +1430,8 @@ public:
         addAndMakeVisible(readouts);
         addAndMakeVisible(header);
         for (auto* k : {&threshold, &response, &target, &range, &ceiling}) addAndMakeVisible(*k);
-        for (auto* m : {&rise, &fall, &trim}) addAndMakeVisible(*m);
+        for (auto* m : {&knee, &rise, &fall, &trim}) addAndMakeVisible(*m);
+        knee.slider.setTooltip("Knee: how gently the correction eases in above the threshold. Hard: all at once; 12 dB: it reaches full size 12 dB above the threshold.");
         rise.slider.setTooltip("Rise: how fast quiet passages are lifted");
         fall.slider.setTooltip("Fall: how fast loud passages are pulled down. A slow rise and a fast fall suit voice.");
         trim.slider.setTooltip("Output trim: a final change after the leveler, still under the ceiling");
@@ -1546,18 +1587,20 @@ public:
         if (updateBtn.isVisible()) { updateBtn.setBounds(statusX, 11, 150, 30); statusX += 162; }
         header.statusArea = statusRight - statusX >= 110 ? Rectangle<float>(float(statusX), 6.f, float(statusRight - statusX), kTopBar - 13.f)
                                                          : Rectangle<float>();
-        // the dial row: five dials spread evenly across the graph, each centred in an equal share of its width,
-        // with Rise and Fall under Threshold and Response and Trim under Ceiling
+        // the dial row: five dials gathered in the middle of the graph at one spacing (closer together on a narrow
+        // window). Under them, the small arcs that refine each one: Knee under Threshold (it softens the
+        // threshold), Rise under Response and Fall under Target (how fast it moves towards the target), Trim
+        // under Ceiling (the last step before it)
         const auto d = geo.dials;
-        const float share = d.getWidth() / 5.f;
-        const int slot = jmin(int(share), 200), dy = int(d.getY());
-        int k5 = 0;
-        auto place = [&](Knob& k) { k.setBounds(int(d.getX() + share * (float(k5++) + 0.5f)) - slot / 2, dy, slot, Knob::kHeight); return k.getX(); };
-        const int xThr = place(threshold), xResp = place(response);
-        place(target); place(range); const int xCeil = place(ceiling);
+        const int slot = jlimit(100, 136, int(d.getWidth() / 5.f)), dy = int(d.getY());
+        int x = int(d.getCentreX()) - slot * 5 / 2;
+        auto place = [&](Knob& k) { k.setBounds(x, dy, slot, Knob::kHeight); x += slot; return k.getX(); };
+        const int xThr = place(threshold), xResp = place(response), xTgt = place(target);
+        place(range); const int xCeil = place(ceiling);
         const int my = dy + Knob::kHeight + 2, mw = jmin(slot - 12, 150);
-        rise.setBounds(xThr + (slot - mw) / 2, my, mw, 36);
-        fall.setBounds(xResp + (slot - mw) / 2, my, mw, 36);
+        knee.setBounds(xThr + (slot - mw) / 2, my, mw, 36);
+        rise.setBounds(xResp + (slot - mw) / 2, my, mw, 36);
+        fall.setBounds(xTgt + (slot - mw) / 2, my, mw, 36);
         trim.setBounds(xCeil + (slot - mw) / 2, my, mw, 36);
         // the bottom bar
         const auto b = geo.bar.toNearestInt();
@@ -1721,7 +1764,7 @@ private:
     Readouts readouts;
     Header header;
     Knob threshold, response, target, range, ceiling;
-    MiniArc rise, fall, trim;
+    MiniArc knee, rise, fall, trim;
     Tabs ab, rideTabs;
     PlainButton presetBtn{"Default"}, undoBtn{"Undo"}, redoBtn{"Redo"}, bypassBtn{"Bypass"};
     PlainButton easeBtn{"Return to 0 dB in silence|Off"}, detectBtn{"Target|RMS"}, sizeBtn{""};

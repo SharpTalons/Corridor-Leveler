@@ -22,6 +22,9 @@ Both run the same engine (`core/`). Mono and stereo, at whatever sample rate the
   press **Lock** (or it locks after 20 s). One fixed correction is then held. Analyze / Lock is also a host
   parameter, so a hotkey, Stream Deck or MIDI button can press it: each press analyzes, the next locks.
 - **Threshold** (dB RMS, −70 to 0): below this it stops adjusting, so silence, breaths and noise never trigger a boost.
+- **Knee** (dB, 0 to 24, the small arc under Threshold; 6 by default): how gently the correction eases in above the
+  threshold. At 0 (Hard) it starts all at once; at 12 it reaches full size 12 dB above the threshold, so quiet sound
+  near the noise floor is moved gently. On the graph it is the arc where the transfer curve leaves the diagonal.
 - **Target**: the level you want, −40 to −3 dB. The default is −18. The level settles on the target itself,
   then holds still inside a small dead band so it never fidgets.
 - **Target: RMS / Peak** (in the bottom bar): what the target measures. **RMS** puts the average loudness
@@ -49,7 +52,7 @@ settings to compare; B starts as a copy of A, and both are saved with the sessio
 (Ctrl+Z, Ctrl+Shift+Z) for every change. Double-click a dial, or press Enter on it, to type a value;
 Alt-click resets it.
 
-The window is dark and flat, with no cards, glow or lines between parts (the meters' gloss and the fade under the dials are its only gradients): the top and bottom bars
+The window is dark and flat, with no cards, glow or lines between parts (the meters' gloss, the fade under the dials and the dials' shadows are its only gradients): the top and bottom bars
 sit on a cool near-black, the graph one step lighter, the dial discs a step lighter again. Gold is the one colour
 on the data (the output, the Target with its corridor and its dial); everything you click stays white and grey, a
 selection is marked by its label turning white, and the one main button (Lock in Hold) is a white pill. Red is
@@ -62,8 +65,11 @@ dashed) lines each have a round handle like the Target's; drag them to set them.
 line shows how much Corridor boosted or cut, moment by moment, with the limiter's catches marked under it. The In meter
 sits at the left edge and the Out meter at the right, with the one dB scale beside it: slim glossy bars in green,
 yellow in the last 6 dB under the ceiling and red past it, with a gold tick at the target and a light peak-hold
-tick; click them to clear the holds. The five dials sit on the lower part of the graph,
-spread evenly across it, with Rise and Fall under Threshold and Response and Trim under Ceiling. The graph runs on
+tick; click them to clear the holds. The five dials sit gathered in the middle of the lower
+part of the graph, each on a soft shadow (a little deeper under Target), with the small arcs that refine them
+underneath: Knee under Threshold, Rise under Response, Fall under Target and Trim under Ceiling. On the left of the
+graph, as on a compressor, a green **transfer curve** shows input level against output level: the diagonal below the
+threshold, the Knee's arc, the lift into the flat stretch on the Target, and the cut beyond it. The graph runs on
 behind them and fades gradually into the surface under the dials, so they sit in the graph and no trace competes
 with their names. The bottom bar holds Return to 0 dB in silence and Target: RMS / Peak, then how far the output
 is from the target (gold when it is on target), the output level, the applied gain and the latency, and the

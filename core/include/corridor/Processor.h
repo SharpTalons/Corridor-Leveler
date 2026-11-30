@@ -24,6 +24,7 @@ struct Params {
     float target = -18.f;        // dB RMS, or dBFS peak when peakDetect is on
     bool peakDetect = false;     // false: the target is an RMS level; true: it is the peak level
     float threshold = -48.f;     // dB RMS: below this, no adjusting
+    float knee = 0.f;            // dB above the threshold over which the correction eases in (0 = all at once)
     float responseMs = 400.f;    // how long it listens before judging the level: 10 (very fast) .. 3000 ms (slow)
     float riseMs = 400.f;        // how fast the gain lifts quiet passages (time constant)
     float fallMs = 80.f;         // how fast the gain pulls loud passages down (time constant)

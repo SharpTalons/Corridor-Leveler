@@ -8,6 +8,7 @@
 
 namespace ids {
 inline constexpr const char* threshold = "threshold";
+inline constexpr const char* knee = "knee";            // dB above the threshold over which the correction eases in
 inline constexpr const char* target = "target";
 inline constexpr const char* response = "responseMs";  // ms (10..3000); a new ID, because the old 0..100 scale meant something else
 inline constexpr const char* rise = "riseMs";
@@ -62,7 +63,7 @@ public:
 
     // undo / redo of every parameter change, presets, and two A / B slots
     juce::UndoManager undo;
-    struct Preset { const char* name; float threshold, target, responseMs, range, ceiling, riseMs, fallMs, trim; bool ease; };
+    struct Preset { const char* name; float threshold, target, responseMs, range, ceiling, riseMs, fallMs, trim; bool ease; float knee; };
     static const std::vector<Preset>& presets();
     juce::String presetName = "Default";
     void applyPreset(int index);
@@ -82,6 +83,7 @@ private:
     corridor::Processor dsp;
     juce::AudioParameterBool* bypassParam = nullptr;
     std::atomic<float>* pThreshold = nullptr;
+    std::atomic<float>* pKnee = nullptr;
     std::atomic<float>* pTarget = nullptr;
     std::atomic<float>* pResponse = nullptr;
     std::atomic<float>* pRange = nullptr;

@@ -101,6 +101,21 @@ static void testThresholdFreeze() {
     CHECK(p.telemetry().state.load() == int(State::Waiting), "state %d", p.telemetry().state.load());
 }
 
+static void testKnee() {
+    std::printf("the knee eases the correction in above the threshold\n");
+    const double fs = 48000;
+    auto gainAt = [&](float knee) {
+        Processor p; p.prepare(fs, 2);
+        Params pr; pr.target = -20; pr.threshold = -48; pr.knee = knee; pr.range = 24; pr.easeInSilence = false; p.setParams(pr);
+        run(p, fs, 8.0, sine(-44));                   // 4 dB above the threshold
+        return p.telemetry().gain.load();
+    };
+    const float hard = gainAt(0.f), soft = gainAt(12.f), past = gainAt(3.f);
+    CHECK(hard > 20.f, "hard knee: full correction expected, got %.2f", hard);
+    CHECK(soft > 1.f && soft < hard * 0.5f, "12 dB knee at 4 dB in: eased gain expected, got %.2f (hard %.2f)", soft, hard);
+    CHECK(std::fabs(past - hard) < 0.5f, "past a 3 dB knee the correction is full: %.2f vs %.2f", past, hard);
+}
+
 static void testEaseInSilence() {
     std::printf("ease option: gain glides back to 0 dB in long silence\n");
     const double fs = 48000; Processor p; p.prepare(fs, 2);
@@ -327,6 +342,7 @@ int main() {
     testThresholdFreeze();
     testEaseInSilence();
     testRange();
+    testKnee();
     testCeiling();
     testBypass();
     testHoldAnalyze();

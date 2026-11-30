@@ -254,7 +254,11 @@ void Processor::controlBlock() {
             const float band = p_.responseMs < 100.f ? 0.2f : 0.75f;
             if (d > band) correcting_ = true;
             else if (d < 0.1f) correcting_ = false;
-            target = correcting_ ? p_.target - L : g;
+            // the knee: just above the threshold the correction eases in, reaching its full size knee dB
+            // above it (a smooth step), so quiet sound near the noise floor is moved gently, not all at once
+            float w = 1.f;
+            if (p_.knee > 0.f) { const float k = clampv((sl - p_.threshold) / p_.knee, 0.f, 1.f); w = k * k * (3.f - 2.f * k); }
+            target = correcting_ ? w * (p_.target - L) : g;
             tau = (target > g ? p_.riseMs : p_.fallMs) / 1000.f;
             if (perc_) tau = std::max(tau, std::min(0.6f, tau * 3.f));  // drums: follow the groove, not each hit
             st = d < band ? State::OnTarget : (outLvl < p_.target ? State::Boosting : State::Cutting);
