@@ -49,7 +49,7 @@ settings to compare; B starts as a copy of A, and both are saved with the sessio
 (Ctrl+Z, Ctrl+Shift+Z) for every change. Double-click a dial, or press Enter on it, to type a value;
 Alt-click resets it.
 
-The window is dark and flat, with no cards, gradients, glow or lines between parts: the top and bottom bars
+The window is dark and flat, with no cards, glow or lines between parts (the meters' gloss is its one gradient): the top and bottom bars
 sit on a cool near-black, the graph one step lighter, the dial discs a step lighter again. Gold is the one colour
 on the data (the output, the Target with its corridor and its dial); everything you click stays white and grey, a
 selection is marked by its label turning white, and the one main button (Lock in Hold) is a white pill. Red is
@@ -59,10 +59,10 @@ peak, following the target), over a faint grid, with a legend at its top right. 
 the gold **Target** line: a brighter band for the dead band where the level holds still, inside a soft band of
 every input level the Range can bring back to the target. The **Threshold** (grey, dashed) and **Ceiling** (red,
 dashed) lines each have a round handle like the Target's; drag them to set them. Along the top, a red **gain**
-line shows how much Corridor boosted or cut, moment by moment, with the limiter's catches marked under it. The two
-slim peak meters sit at the right edge with one dB scale beside them: light grey, then orange in the last 6 dB under
-the ceiling and red past it, with a gold tick at the target and a light peak-hold tick; click them to clear the
-holds. The dials sit straight on the lower part of the graph in two groups, when (Threshold, Response, Rise, Fall)
+line shows how much Corridor boosted or cut, moment by moment, with the limiter's catches marked under it. The In meter
+sits at the left edge and the Out meter at the right, with the one dB scale beside it: slim glossy bars in green,
+yellow in the last 6 dB under the ceiling and red past it, with a gold tick at the target and a light peak-hold
+tick; click them to clear the holds. The dials sit straight on the lower part of the graph in two groups, when (Threshold, Response, Rise, Fall)
 and where (Target, Range, Ceiling, Trim), with the answer between them: how far the output is from the target, in
 the largest figure on the screen, and the applied gain. The trace lines stop at the top of the dial row so nothing
 runs through a dial's name. The bottom bar holds Return to 0 dB in silence and Target: RMS / Peak, then the output

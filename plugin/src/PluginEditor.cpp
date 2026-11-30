@@ -60,9 +60,9 @@ struct Geo {
         compact = h < float(kCompactBelow);
         bar = {0.f, h - kBottomBar, w, kBottomBar};
         const float pair = kBarW * 2.f + kBarGap;
+        inBarX = 14.f;                 // In at the left edge, Out at the right, with the one dB scale beside it
         outBarX = w - 14.f - pair;
-        inBarX = outBarX - 8.f - pair;
-        px0 = 0.f; px1 = inBarX - 46.f;
+        px0 = inBarX + pair + 12.f; px1 = outBarX - 46.f;
         if (compact) {
             dials = {16.f, kTopBar + 10.f, w - 32.f, kDialRowH};
             meterBand = {16.f, dials.getBottom() + 4.f, w - 32.f, bar.getY() - dials.getBottom() - 12.f};
@@ -71,7 +71,7 @@ struct Geo {
             meterBand = {};
             lt = kTopBar + 12.f; lb = lt + 36.f;
             gt = lb + 40.f; gb = bar.getY() - 14.f;
-            dials = {16.f, bar.getY() - 6.f - kDialRowH, px1 - 16.f, kDialRowH};
+            dials = {px0 + 4.f, bar.getY() - 6.f - kDialRowH, px1 - px0 - 4.f, kDialRowH};
         }
     }
     float yOf(float v) const { return gt + jlimit(0.f, kDbRange, -v) / kDbRange * (gb - gt); }
@@ -103,7 +103,19 @@ const Colour kKnobRim(0xff3e3f46), kFrame(0xff2a2b30);
 const Colour kValueArc(0xffdcdde1);  // a dial's value arc and pointer: light, not a hue
 // the graph: grey input, gold output, a light gain line; the Target and its corridor in the same gold
 const Colour kOutLine(0xffffc21a), kGainLine(0xffc9cacf), kTargetLine(0xffffc21a), kThrLine(0xff9a9ba1);
-const Colour kNearCeiling(0xffff8a3d);  // the meter zone in the last 6 dB under the ceiling
+// The meters keep their own colours: green, yellow in the last 6 dB under the ceiling, red past it, each with a
+// glossy finish (a light sheen across the bar fading to a slight shade on the far side). The gloss is the one
+// gradient in the window.
+const Colour kMeterSafe(0xff6fd14a), kNearCeiling(0xffffd23f);
+// a glossy finish over a filled meter segment: horizontal bars shade top to bottom, vertical ones left to right
+void meterGloss(Graphics& g, Rectangle<float> r, bool vertical) {
+    if (r.isEmpty()) return;
+    ColourGradient gl = vertical ? ColourGradient(Colours::white.withAlpha(0.55f), r.getX(), 0.f, Colours::black.withAlpha(0.22f), r.getRight(), 0.f, false)
+                                 : ColourGradient(Colours::white.withAlpha(0.55f), 0.f, r.getY(), Colours::black.withAlpha(0.22f), 0.f, r.getBottom(), false);
+    gl.addColour(0.35, Colours::white.withAlpha(0.12f));
+    gl.addColour(0.55, Colours::white.withAlpha(0.f));
+    g.setGradientFill(gl); g.fillRect(r);
+}
 const Colour kTopFill(0xff0d0e10), kBarFill(0xff0d0e10);
 
 // ---------------------------------------------------------------- type: Inter Tabular, Regular and SemiBold
@@ -769,7 +781,7 @@ public:
             const float y = std::round(G.yOf(float(v)));
             g.setColour(v % 10 == 0 ? c.grid : c.grid.interpolatedWith(c.ground, 0.5f)); g.fillRect(x0, y, x1 - x0, 1.f);
             g.setColour(c.muted);
-            g.drawText(fmtDb(float(v), 0), Rectangle<float>(x1 + 4.f, y - 7.f, G.inBarX - x1 - 10.f, 14.f), Justification::centredRight);
+            g.drawText(fmtDb(float(v), 0), Rectangle<float>(x1 + 4.f, y - 7.f, G.outBarX - x1 - 10.f, 14.f), Justification::centredRight);
         }
         const int n = int(hist.size());
         const float sx = (x1 - x0) / float(kHist - 1);
@@ -882,9 +894,9 @@ public:
         auto gy = [&](float db) { return mid - jlimit(-1.f, 1.f, db / scale) * half; };
         g.setColour(c.grid); g.fillRect(G.px0, mid, G.px1 - G.px0, 1.f);
         g.setFont(num(10.f)); g.setColour(c.muted);
-        g.drawText("+" + String(int(scale)), Rectangle<float>(G.px1 + 4.f, G.lt - 6.f, G.inBarX - G.px1 - 10.f, 12.f), Justification::centredRight);
-        g.drawText("0", Rectangle<float>(G.px1 + 4.f, mid - 6.f, G.inBarX - G.px1 - 10.f, 12.f), Justification::centredRight);
-        g.drawText(fmtDb(-scale, 0), Rectangle<float>(G.px1 + 4.f, G.lb - 6.f, G.inBarX - G.px1 - 10.f, 12.f), Justification::centredRight);
+        g.drawText("+" + String(int(scale)), Rectangle<float>(G.px1 + 4.f, G.lt - 6.f, G.outBarX - G.px1 - 10.f, 12.f), Justification::centredRight);
+        g.drawText("0", Rectangle<float>(G.px1 + 4.f, mid - 6.f, G.outBarX - G.px1 - 10.f, 12.f), Justification::centredRight);
+        g.drawText(fmtDb(-scale, 0), Rectangle<float>(G.px1 + 4.f, G.lb - 6.f, G.outBarX - G.px1 - 10.f, 12.f), Justification::centredRight);
         auto gainLabel = [&] {
             const Font gf = text(10.f).withExtraKerningFactor(0.06f);
             const auto r = Rectangle<float>(G.px0 + 12.f, G.lt - 7.f, widthOf(gf, "GAIN") + 8.f, 13.f);
@@ -924,9 +936,10 @@ public:
             if (pk[ch] > -kDbRange) {
                 const float v = jmin(0.f, pk[ch]);
                 const float t = G.yOf(v);
-                g.setColour(c.positive); g.fillRect(x, jmax(t, yWarn), kBarW, bot - jmax(t, yWarn));
+                g.setColour(kMeterSafe); g.fillRect(x, jmax(t, yWarn), kBarW, bot - jmax(t, yWarn));
                 if (v > ceil - 6.f) { g.setColour(kNearCeiling); g.fillRect(x, jmax(t, yCeil), kBarW, yWarn - jmax(t, yCeil)); }
                 if (v > ceil) { g.setColour(c.negative); g.fillRect(x, t, kBarW, yCeil - t); }
+                meterGloss(g, Rectangle<float>(x, t, kBarW, bot - t), true);
             }
             if (m.hold > -kDbRange) { g.setColour(c.text); g.fillRect(x, std::round(G.yOf(jmin(0.f, m.hold))) - 1.f, kBarW, 2.f); }
             g.setColour(clip ? c.negative : c.track); g.fillRect(x, top - 5.f, kBarW, 3.f);
@@ -956,9 +969,10 @@ public:
             const float v = jmin(0.f, jmax(m.peakL, m.peakR));
             if (v > -kDbRange) {
                 const float t = xOf(v), xW = xOf(ceil - 6.f), xC = xOf(ceil);
-                g.setColour(c.positive); g.fillRect(x0, y, jmin(t, xW) - x0, rowH);
+                g.setColour(kMeterSafe); g.fillRect(x0, y, jmin(t, xW) - x0, rowH);
                 if (v > ceil - 6.f) { g.setColour(kNearCeiling); g.fillRect(xW, y, jmin(t, xC) - xW, rowH); }
                 if (v > ceil) { g.setColour(c.negative); g.fillRect(xC, y, t - xC, rowH); }
+                meterGloss(g, Rectangle<float>(x0, y, t - x0, rowH), false);
             }
             if (m.hold > -kDbRange) { g.setColour(c.text); g.fillRect(std::round(xOf(jmin(0.f, m.hold))) - 1.f, y, 2.f, rowH); }
             g.setColour(kTargetLine); g.fillRect(std::round(xOf(tgt)) - 0.75f, y - 3.f, 1.5f, rowH + 6.f);
@@ -1007,7 +1021,8 @@ public:
     }
     bool onMeter(Point<float> p) const {
         if (G.compact) return G.meterBand.contains(p);
-        return p.y >= G.gt - 32.f && p.y <= G.gb && p.x >= G.inBarX - 6.f && p.x <= G.outBarX + kBarW * 2.f + kBarGap + 6.f;
+        const float pw = kBarW * 2.f + kBarGap;
+        return p.y >= G.gt - 32.f && p.y <= G.gb && ((p.x >= G.inBarX - 6.f && p.x <= G.inBarX + pw + 6.f) || (p.x >= G.outBarX - 6.f && p.x <= G.outBarX + pw + 6.f));
     }
     void mouseMove(const MouseEvent& e) override {
         hover = hit(e.position);
